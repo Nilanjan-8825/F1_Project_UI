@@ -1,0 +1,19 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Environment secrets (never commit real .env files)
+.env
+.env.*
+!.env.example
+
+# Firebase CLI cache & logs
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+
+# Editor & OS files
+.DS_Store
+Thumbs.db

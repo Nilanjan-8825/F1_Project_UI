@@ -1,0 +1,95 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-f1-black text-slate-100 antialiased;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0B0C10;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #232736;
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #E10600;
+  }
+}
+
+@layer components {
+  .glass-f1 {
+    @apply bg-[#12141D]/95 backdrop-blur-xl border border-[#232736];
+  }
+
+  .f1-panel {
+    @apply bg-[#12141D] border border-[#232736] rounded-xl shadow-[0_12px_32px_rgba(0,0,0,0.45)];
+  }
+
+  .text-f1-heading {
+    font-family: 'Titillium Web', sans-serif;
+    @apply font-bold italic uppercase tracking-wide;
+  }
+
+  .carbon-texture {
+    background-image:
+      radial-gradient(circle at 20% 0%, rgba(225, 6, 0, 0.05), transparent 45%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.015) 0%, transparent 100%);
+  }
+
+  .f1-stripe {
+    position: relative;
+    overflow: hidden;
+  }
+  .f1-stripe::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent 0%, #E10600 50%, transparent 100%);
+  }
+
+  .btn-pulse-shine {
+    position: relative;
+    overflow: hidden;
+  }
+  .btn-pulse-shine::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.14) 50%, transparent 100%);
+  }
+  .btn-pulse-shine:hover::after {
+    animation: pulseShineBg 0.9s ease-in-out;
+  }
+
+  @keyframes pulseShineBg {
+    0% { left: -100%; }
+    100% { left: 100%; }
+  }
+
+  .glow-dash-border {
+    border: 1.5px dashed rgba(225, 6, 0, 0.45);
+  }
+}
+
+@layer utilities {
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
