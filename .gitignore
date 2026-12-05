@@ -1,10 +1,15 @@
-# Dependencies & build output
+# Dependencies & production build artifacts (built fresh in CI)
 node_modules/
 dist/
 dist-ssr/
+.vite/
+.cache/
+.eslintcache
+*.tsbuildinfo
+coverage/
 *.local
 
-# Environment secrets (never commit real .env files)
+# Environment secrets (NEVER commit real .env files)
 .env
 .env.*
 !.env.example
@@ -13,7 +18,20 @@ dist-ssr/
 .firebase/
 firebase-debug.log*
 firestore-debug.log*
+ui-debug.log*
 
-# Editor & OS files
+# One-off local scratch scripts & prompt notes (not used in build or deployment)
+scratch/
+update_api.py
+react_ui_prompt.md
+.firebaserc.example
+
+# Logs, editor & OS files
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db
