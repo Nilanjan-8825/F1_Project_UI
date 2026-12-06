@@ -18,6 +18,16 @@ function AuthenticatedWorkspace({ userProfile, onSignOut, onQuotaUpdate }) {
   const [session, setSession] = useState('R');
   const [schedule, setSchedule] = useState([]);
 
+  const handleYearChange = (nextYear) => {
+    const normalized = String(nextYear);
+    if (normalized === String(year)) return;
+    // Clear stale cross-season event & schedule in the same React render batch
+    // so widgets never request e.g. year=2026 with a 2024 OfficialEventName.
+    setYear(normalized);
+    setEvent('');
+    setSchedule([]);
+  };
+
   useEffect(() => {
     let active = true;
     async function loadSchedule() {
@@ -78,7 +88,7 @@ function AuthenticatedWorkspace({ userProfile, onSignOut, onQuotaUpdate }) {
 
   const sessionContextProps = {
     year,
-    setYear,
+    setYear: handleYearChange,
     event,
     setEvent,
     session,
@@ -113,7 +123,7 @@ function AuthenticatedWorkspace({ userProfile, onSignOut, onQuotaUpdate }) {
 
         {activeTab === 'standings' && (
           <main className="flex-1 w-full max-w-[1600px] mx-auto p-4 sm:p-5 lg:p-6 pb-20">
-            <Standings year={year} setYear={setYear} />
+            <Standings year={year} setYear={handleYearChange} />
           </main>
         )}
 
@@ -124,7 +134,7 @@ function AuthenticatedWorkspace({ userProfile, onSignOut, onQuotaUpdate }) {
         {activeTab !== 'chat' && (
           <footer className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 py-4 border-t border-[#1C202E] text-[11px] text-slate-500 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
             <p>
-              Unofficial motorsport telemetry &amp; analytics project powered by FastF1. F1, FORMULA
+              Unofficial motorsport telemetry &amp; analytics project powered by FastF1 &amp; OpenF1. F1, FORMULA
               ONE, FORMULA 1, FIA, and related marks are trademarks of Formula One Licensing B.V.
               Not affiliated with Formula 1 companies.
             </p>
