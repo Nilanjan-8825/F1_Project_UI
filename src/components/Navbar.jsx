@@ -1,12 +1,27 @@
 import { cn } from '../lib/utils';
-import { Radio, Gauge, Trophy, Cpu, PanelRightOpen, PanelRightClose } from 'lucide-react';
+import {
+  Radio,
+  Gauge,
+  Trophy,
+  Cpu,
+  PanelRightOpen,
+  PanelRightClose,
+  LogOut,
+} from 'lucide-react';
 
-export default function Navbar({ activeTab, setActiveTab, coPilotOpen, setCoPilotOpen }) {
+export default function Navbar({
+  activeTab,
+  setActiveTab,
+  coPilotOpen,
+  setCoPilotOpen,
+  userProfile,
+  onSignOut,
+}) {
   const tabs = [
     { id: 'replay', label: 'Live Replay', short: 'Replay', icon: Radio },
     { id: 'telemetry', label: 'Telemetry', short: 'Telemetry', icon: Gauge },
     { id: 'standings', label: 'Standings', short: 'Standings', icon: Trophy },
-    { id: 'chat', label: 'AI Engineer', short: 'AI Chat', icon: Cpu },
+    { id: 'chat', label: 'Velocity', short: 'Velocity', icon: Cpu },
   ];
 
   return (
@@ -14,7 +29,6 @@ export default function Navbar({ activeTab, setActiveTab, coPilotOpen, setCoPilo
       {/* Desktop Left Vertical Rail (F1 TV Pro / Pit Wall Mission Control) */}
       <aside className="hidden lg:flex lg:sticky lg:top-0 lg:h-screen flex-col justify-between w-[84px] shrink-0 bg-[#090A0F] border-r border-[#1E2230] z-40 select-none">
         <div className="flex flex-col items-center pt-5 gap-6">
-          {/* Official-style F1 Speed Mark */}
           <button
             type="button"
             onClick={() => setActiveTab('replay')}
@@ -32,7 +46,6 @@ export default function Navbar({ activeTab, setActiveTab, coPilotOpen, setCoPilo
 
           <div className="w-10 h-[1px] bg-[#1E2230]" />
 
-          {/* Navigation Items */}
           <nav className="w-full flex flex-col gap-1.5 px-2">
             {tabs.map((tab) => {
               const Icon = tab.icon;
@@ -67,13 +80,13 @@ export default function Navbar({ activeTab, setActiveTab, coPilotOpen, setCoPilo
           </nav>
         </div>
 
-        {/* Bottom Docked AI Race Engineer Toggle */}
-        {activeTab !== 'chat' && (
-          <div className="pb-5 px-2 flex flex-col items-center">
+        {/* Bottom Docked Velocity Toggle & Signed-In Account Controls */}
+        <div className="pb-4 px-2 flex flex-col items-center gap-2.5">
+          {activeTab !== 'chat' && (
             <button
               type="button"
               onClick={() => setCoPilotOpen((prev) => !prev)}
-              title={coPilotOpen ? 'Hide AI Race Engineer Sidebar' : 'Open AI Race Engineer Sidebar'}
+              title={coPilotOpen ? 'Hide Velocity Sidebar' : 'Open Velocity Sidebar'}
               className={cn(
                 'w-full py-2.5 rounded-lg flex flex-col items-center gap-1 text-[10px] font-medium border transition-all',
                 coPilotOpen
@@ -86,10 +99,40 @@ export default function Navbar({ activeTab, setActiveTab, coPilotOpen, setCoPilo
               ) : (
                 <PanelRightOpen className="w-4 h-4" />
               )}
-              <span>Co-Pilot</span>
+              <span>Velocity</span>
             </button>
-          </div>
-        )}
+          )}
+
+          {userProfile && onSignOut && (
+            <div className="w-full pt-2 border-t border-[#1E2230] flex flex-col items-center gap-1.5">
+              {userProfile.picture ? (
+                <img
+                  src={userProfile.picture}
+                  alt={userProfile.name || 'User'}
+                  title={`${userProfile.email}\nVelocity quota: ${userProfile.chat_remaining_today ?? '—'}/${userProfile.chat_daily_limit ?? '—'} left today`}
+                  referrerPolicy="no-referrer"
+                  className="w-7 h-7 rounded-full border border-[#2A3044] object-cover"
+                />
+              ) : (
+                <div
+                  title={userProfile.email}
+                  className="w-7 h-7 rounded-full bg-[#161926] border border-[#2A3044] flex items-center justify-center text-[11px] font-bold text-slate-200 uppercase"
+                >
+                  {(userProfile.email || 'U')[0]}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={onSignOut}
+                title={`Sign out (${userProfile.email})`}
+                className="w-full py-1.5 rounded-md flex items-center justify-center gap-1 text-[9px] font-mono uppercase tracking-wider text-slate-400 hover:text-[#FF4D47] hover:bg-[#E10600]/10 transition-colors"
+              >
+                <LogOut className="w-3 h-3" />
+                <span>Exit</span>
+              </button>
+            </div>
+          )}
+        </div>
       </aside>
 
       {/* Mobile / Tablet Top Header Bar */}
@@ -124,6 +167,16 @@ export default function Navbar({ activeTab, setActiveTab, coPilotOpen, setCoPilo
               </button>
             );
           })}
+          {userProfile && onSignOut && (
+            <button
+              type="button"
+              onClick={onSignOut}
+              title={`Sign out (${userProfile.email})`}
+              className="ml-1 p-1.5 rounded-md text-slate-400 hover:text-[#FF4D47] hover:bg-white/5 transition-colors"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </header>
     </>

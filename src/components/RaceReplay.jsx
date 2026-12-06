@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, createContext } from 'react';
 import { Play, Pause, FastForward, Rewind, RotateCcw, Loader2, Radio, AlertCircle } from 'lucide-react';
 import { DriverPortrait } from './F1MediaComponents';
 import { getReplayWebSocketUrl } from '../api';
+import { getFirebaseIdToken, isFirebaseAuthConfigured } from '../lib/firebaseAuth';
 
 export const RaceReplayContext = createContext();
 
@@ -432,6 +433,7 @@ const RaceReplay = ({ year, event, session }) => {
   const [reconnectTick, setReconnectTick] = useState(0);
 
   const wsRef = useRef(null);
+  const wsAuthedRef = useRef(false);
   const pendingCmdsRef = useRef([]);
   const speedRef = useRef(speed);
   speedRef.current = speed;
@@ -467,9 +469,13 @@ const RaceReplay = ({ year, event, session }) => {
 
   const sendCommand = (payload) => {
     const ws = wsRef.current;
-    if (ws && ws.readyState === WebSocket.OPEN) {
+    if (ws && ws.readyState === WebSocket.OPEN && wsAuthedRef.current) {
       ws.send(JSON.stringify(payload));
-    } else if (ws && ws.readyState === WebSocket.CONNECTING) {
+    } else if (
+      ws &&
+      (ws.readyState === WebSocket.CONNECTING ||
+        (ws.readyState === WebSocket.OPEN && !wsAuthedRef.current))
+    ) {
       pendingCmdsRef.current.push(payload);
     }
   };
@@ -487,6 +493,7 @@ const RaceReplay = ({ year, event, session }) => {
     prevStatusCodeRef.current = null;
     prevGreenSeqRef.current = null;
     pendingCmdsRef.current = [];
+    wsAuthedRef.current = false;
 
     setLoading(true);
     setError(null);
@@ -507,8 +514,14 @@ const RaceReplay = ({ year, event, session }) => {
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
 
-    ws.onopen = () => {
+    ws.onopen = async () => {
       if (!active) return;
+      if (isFirebaseAuthConfigured) {
+        const token = await getFirebaseIdToken(false);
+        if (!active || ws.readyState !== WebSocket.OPEN) return;
+        ws.send(JSON.stringify({ action: 'auth', token: token || '' }));
+      }
+      wsAuthedRef.current = true;
       ws.send(JSON.stringify({ action: 'speed', speed: speedRef.current }));
       while (pendingCmdsRef.current.length > 0) {
         const cmd = pendingCmdsRef.current.shift();

@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Zero-trust client lockdown: ONLY the Cloud Run backend IAM Service Account
+    // is permitted to read or write Firestore. Direct browser/client SDK access is denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

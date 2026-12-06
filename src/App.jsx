@@ -7,12 +7,12 @@ import ChatPage from './components/ChatPage';
 import ChatWidget from './components/ChatWidget';
 import ReplayDashboard from './components/ReplayDashboard';
 import AiEngineerDrawer from './components/AiEngineerDrawer';
+import AuthGate from './components/AuthGate';
 
-function App() {
+function AuthenticatedWorkspace({ userProfile, onSignOut, onQuotaUpdate }) {
   const [activeTab, setActiveTab] = useState('replay');
   const [coPilotOpen, setCoPilotOpen] = useState(false);
 
-  // Unified global Race Session context shared across Replay, Telemetry & AI Co-Pilot
   const [year, setYear] = useState('2024');
   const [event, setEvent] = useState('');
   const [session, setSession] = useState('R');
@@ -32,7 +32,7 @@ function App() {
           const fmt = String(evt.EventFormat || '').toLowerCase();
           if (round <= 0 || fmt.includes('testing')) continue;
         }
-        const name = typeof evt === 'object' ? (evt.OfficialEventName || evt.Country) : evt;
+        const name = typeof evt === 'object' ? evt.OfficialEventName || evt.Country : evt;
         if (name && !seen.has(name)) {
           seen.add(name);
           uniqueEvents.push(evt);
@@ -42,12 +42,13 @@ function App() {
       setSchedule(uniqueEvents);
       if (uniqueEvents.length > 0) {
         const currentStillValid = uniqueEvents.some(
-          (e) => (typeof e === 'object' ? (e.OfficialEventName || e.Country) : e) === event
+          (e) => (typeof e === 'object' ? e.OfficialEventName || e.Country : e) === event
         );
         if (!currentStillValid) {
-          const first = typeof uniqueEvents[0] === 'object'
-            ? (uniqueEvents[0].OfficialEventName || uniqueEvents[0].Country)
-            : uniqueEvents[0];
+          const first =
+            typeof uniqueEvents[0] === 'object'
+              ? uniqueEvents[0].OfficialEventName || uniqueEvents[0].Country
+              : uniqueEvents[0];
           setEvent(first);
         }
       } else {
@@ -63,7 +64,9 @@ function App() {
   const selectedEvt = schedule.find(
     (e) => typeof e === 'object' && (e.OfficialEventName || e.Country) === event
   );
-  const isSprintWeekend = String(selectedEvt?.EventFormat || '').toLowerCase().includes('sprint');
+  const isSprintWeekend = String(selectedEvt?.EventFormat || '')
+    .toLowerCase()
+    .includes('sprint');
 
   useEffect(() => {
     if (!isSprintWeekend && (session === 'S' || session === 'SQ')) {
@@ -90,6 +93,8 @@ function App() {
         setActiveTab={setActiveTab}
         coPilotOpen={coPilotOpen}
         setCoPilotOpen={setCoPilotOpen}
+        userProfile={userProfile}
+        onSignOut={onSignOut}
       />
 
       {/* Center Main Workspace */}
@@ -112,23 +117,26 @@ function App() {
           </main>
         )}
 
-        {activeTab === 'chat' && <ChatPage />}
+        {activeTab === 'chat' && (
+          <ChatPage userProfile={userProfile} onQuotaUpdate={onQuotaUpdate} />
+        )}
 
         {activeTab !== 'chat' && (
           <footer className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 py-4 border-t border-[#1C202E] text-[11px] text-slate-500 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
             <p>
-              Unofficial motorsport telemetry &amp; analytics project powered by FastF1. F1, FORMULA ONE,
-              FORMULA 1, FIA, and related marks are trademarks of Formula One Licensing B.V. Not
-              affiliated with Formula 1 companies.
+              Unofficial motorsport telemetry &amp; analytics project powered by FastF1. F1, FORMULA
+              ONE, FORMULA 1, FIA, and related marks are trademarks of Formula One Licensing B.V.
+              Not affiliated with Formula 1 companies.
             </p>
             <span className="font-mono text-[10px] text-slate-500 shrink-0">
-              Privacy: No PII stored • Chat logs auto-expire after 30d
+              Signed in: {userProfile?.email} • Velocity quota:{' '}
+              {userProfile?.chat_remaining_today ?? '—'}/{userProfile?.chat_daily_limit ?? '—'}
             </span>
           </footer>
         )}
       </div>
 
-      {/* Docked Right-Hand Pit Wall AI Co-Pilot Sidebar */}
+      {/* Docked Right-Hand Velocity AI Sidebar */}
       {activeTab !== 'chat' && (
         <AiEngineerDrawer
           isOpen={coPilotOpen}
@@ -140,10 +148,12 @@ function App() {
           year={year}
           event={event}
           session={session}
+          userProfile={userProfile}
+          onQuotaUpdate={onQuotaUpdate}
         />
       )}
 
-      {/* Quick Co-Pilot Launcher Pill when drawer is closed */}
+      {/* Quick Velocity Launcher Pill when drawer is closed */}
       {activeTab !== 'chat' && !coPilotOpen && (
         <ChatWidget onOpenDrawer={() => setCoPilotOpen(true)} />
       )}
@@ -151,4 +161,6 @@ function App() {
   );
 }
 
-export default App;
+export default function App() {
+  return <AuthGate>{(authProps) => <AuthenticatedWorkspace {...authProps} />}</AuthGate>;
+}

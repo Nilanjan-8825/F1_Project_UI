@@ -34,12 +34,7 @@ jobs:
           node-version: "20"
 
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
-          fi
+        run: npm ci || npm install
 
       - name: Production Dependency CVE Check
         run: npm audit --omit=dev --audit-level=critical
@@ -47,6 +42,8 @@ jobs:
       - name: Build Production Bundle
         env:
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
         run: npm run build
 
       - name: Upload Built Static Assets

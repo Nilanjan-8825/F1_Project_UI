@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { getFirebaseIdToken } from './lib/firebaseAuth';
 
 const rawBaseUrl = (
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api'
@@ -10,7 +11,8 @@ export const API_BASE_URL = rawBaseUrl.endsWith('/api')
 
 /**
  * Build a protocol-safe WebSocket URL (`wss://` on HTTPS, `ws://` on local HTTP)
- * for the Live Race Replay stream.
+ * for the Live Race Replay stream. Auth token is sent as the first WS message
+ * rather than in the URL query string so tokens never appear in server access logs.
  */
 export function getReplayWebSocketUrl(paramsObj = {}) {
   const wsBase = API_BASE_URL.replace(/^https:\/\//i, 'wss://').replace(
@@ -23,10 +25,66 @@ export function getReplayWebSocketUrl(paramsObj = {}) {
 
 const httpClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 45000,
+  // Cold FastF1 20-car telemetry loads on Cloud Run can take 25-60s on first fetch
+  timeout: 120000,
 });
 
+httpClient.interceptors.request.use(async (config) => {
+  const token = await getFirebaseIdToken(false);
+  if (token) {
+    config.headers = config.headers || {};
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+httpClient.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const config = error?.config;
+    const status = error?.response?.status;
+    if (!config || config._retried) {
+      return Promise.reject(error);
+    }
+
+    // Refresh Firebase ID token automatically once if expired (401)
+    if (status === 401) {
+      config._retried = true;
+      const fresh = await getFirebaseIdToken(true);
+      if (fresh) {
+        config.headers = config.headers || {};
+        config.headers.Authorization = `Bearer ${fresh}`;
+        return httpClient(config);
+      }
+    }
+
+    // Retry once on transient Cloud Run cold-start 502/503/504
+    if (config.method === 'get' && (status === 502 || status === 503 || status === 504)) {
+      config._retried = true;
+      await new Promise((r) => setTimeout(r, 1200));
+      return httpClient(config);
+    }
+
+    return Promise.reject(error);
+  }
+);
+
 export const api = {
+  getMe: async () => {
+    try {
+      const response = await httpClient.get('/auth/me');
+      return { ok: true, profile: response.data };
+    } catch (error) {
+      return {
+        ok: false,
+        status: error?.response?.status || 0,
+        detail:
+          error?.response?.data?.detail ||
+          'Could not verify session with F1 Telemetry Backend.',
+      };
+    }
+  },
+
   getTelemetry: async (year, event, session, drivers = [], lap = null) => {
     try {
       const params = { year, event, session };
@@ -103,21 +161,29 @@ export const api = {
     } catch (error) {
       const status = error?.response?.status;
       const detail = error?.response?.data?.detail;
-      if (status === 429) {
+      if (status === 429 || status === 403 || status === 401) {
         return {
-          text: detail || 'Rate limit reached. Please wait a moment before sending another query.',
+          text:
+            detail ||
+            'Velocity request quota or authentication limit reached. Please retry shortly.',
         };
       }
       console.error('Failed to fetch chat response:', error);
-      return { text: detail || 'Error communicating with the Pit Wall AI Engineer.' };
+      return { text: detail || 'Error communicating with Velocity.' };
     }
   },
 
   chatStream: async (question, session_id, onEvent, user = 'Guest') => {
     try {
+      const token = await getFirebaseIdToken(false);
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
       const response = await fetch(`${API_BASE_URL}/chat/stream`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ question, session_id, user }),
       });
 
@@ -164,11 +230,11 @@ export const api = {
         }
       }
     } catch (error) {
-      console.error('Chat stream failed:', error);
+      console.error('Velocity stream failed:', error);
       if (onEvent) {
         onEvent({
           type: 'error',
-          message: 'Error communicating with the Pit Wall AI Engineer.',
+          message: 'Error communicating with Velocity.',
         });
       }
     }

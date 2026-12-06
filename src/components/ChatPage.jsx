@@ -26,7 +26,7 @@ const STARTER_PROMPTS = [
 ];
 
 function generateThreadTitle(text) {
-  if (!text) return 'New Telemetry Session';
+  if (!text) return 'New Velocity Session';
   const clean = text.replace(/[#*_`]/g, '').trim();
   return clean.length > 36 ? clean.slice(0, 36) + '…' : clean;
 }
@@ -45,7 +45,10 @@ const THREADS_KEY = 'f1_chat_threads';
 const AVATAR_KEY = 'f1_user_avatar';
 
 function sanitizeLegacyText(text = '') {
-  return String(text).replace(/🏁/g, '').trim();
+  return String(text)
+    .replace(/🏁/g, '')
+    .replace(/Pit Wall AI Race Engineer/gi, 'Velocity')
+    .trim();
 }
 
 function loadThreads() {
@@ -55,6 +58,7 @@ function loadThreads() {
     const parsed = JSON.parse(raw);
     return parsed.map((t) => ({
       ...t,
+      title: String(t.title || 'New Velocity Session').replace(/Pit Wall/gi, 'Velocity'),
       messages: Array.isArray(t.messages)
         ? t.messages.map((m) => {
             const base = m.isStreaming
@@ -89,12 +93,12 @@ function saveAvatar(avatar) {
 function createThread() {
   return {
     id: crypto.randomUUID(),
-    title: 'New Pit Wall Session',
+    title: 'New Velocity Session',
     sessionId: null,
     messages: [
       {
         role: 'assistant',
-        text: 'Pit Wall AI Race Engineer online. Ask about lap telemetry, tire degradation, pit strategy, or full-season championship statistics.',
+        text: 'Velocity online. Ask about lap telemetry, tire degradation, pit strategy, or full-season championship statistics.',
       },
     ],
     createdAt: Date.now(),
@@ -102,7 +106,7 @@ function createThread() {
   };
 }
 
-export default function ChatPage() {
+export default function ChatPage({ userProfile, onQuotaUpdate }) {
   const [threads, setThreads] = useState(() => {
     const saved = loadThreads();
     if (saved.length === 0) {
@@ -124,6 +128,8 @@ export default function ChatPage() {
 
   const activeThread = threads.find((t) => t.id === activeThreadId) || threads[0];
   const hasUserMessages = activeThread?.messages?.some((m) => m.role === 'user');
+  const quotaRemaining = userProfile?.chat_remaining_today;
+  const quotaLimit = userProfile?.chat_daily_limit;
 
   useEffect(() => {
     saveThreads(threads);
@@ -220,6 +226,9 @@ export default function ChatPage() {
           })
         );
       } else if (evt.type === 'final') {
+        if (evt.quota_remaining != null && onQuotaUpdate) {
+          onQuotaUpdate(evt.quota_remaining, evt.quota_limit);
+        }
         setThreads((prev) =>
           prev.map((t) => {
             if (t.id !== targetThreadId) return t;
@@ -276,7 +285,6 @@ export default function ChatPage() {
 
   return (
     <div className="flex h-[calc(100vh-3.5rem)] lg:h-screen overflow-hidden bg-[#0B0C10]">
-      {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
         <div
           className="fixed inset-0 bg-black/60 backdrop-blur-sm z-30 md:hidden"
@@ -296,7 +304,7 @@ export default function ChatPage() {
           <div className="p-4 border-b border-[#232736]">
             <div className="flex items-center justify-between mb-3">
               <span className="font-heading font-bold italic uppercase text-xs tracking-wider text-slate-400">
-                Pit Wall Logs
+                Velocity Sessions
               </span>
               <button
                 type="button"
@@ -316,7 +324,6 @@ export default function ChatPage() {
             </button>
           </div>
 
-          {/* Thread List */}
           <div className="flex-1 overflow-y-auto scrollbar-hide py-2">
             {threads.map((thread) => {
               const isActive = thread.id === activeThreadId;
@@ -404,9 +411,8 @@ export default function ChatPage() {
         </div>
       </aside>
 
-      {/* Main Pit Wall AI Console */}
+      {/* Main Velocity AI Console */}
       <main className="flex-1 flex flex-col min-w-0 bg-[#0B0C10] carbon-texture">
-        {/* Console Header */}
         <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-[#232736] bg-[#0E1018]/90 backdrop-blur-md shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -421,19 +427,29 @@ export default function ChatPage() {
             </div>
             <div className="min-w-0">
               <h1 className="text-sm font-heading font-bold italic uppercase text-white tracking-wide truncate">
-                {activeThread?.title || 'Pit Wall AI Race Engineer'}
+                Velocity — {activeThread?.title || 'New Session'}
               </h1>
               <p className="text-[10px] font-mono text-slate-400 uppercase tracking-wider">
-                Multi-Agent FastF1 & Championship Telemetry Engine
+                Multi-Agent FastF1 &amp; Championship Telemetry AI
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 px-2.5 py-1 rounded-md bg-[#12141D] border border-[#232736]">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="text-[10px] font-mono text-emerald-400 uppercase tracking-wider font-semibold">
-              Telemetry Online
-            </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {quotaRemaining != null && quotaLimit != null && (
+              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#12141D] border border-[#262B3D] text-[10px] font-mono text-[#00E5FF] tabular-nums">
+                <span>QUOTA:</span>
+                <span className="font-bold text-white">
+                  {quotaRemaining}/{quotaLimit}
+                </span>
+              </div>
+            )}
+            <div className="flex items-center gap-2 px-2.5 py-1 rounded-md bg-[#12141D] border border-[#232736]">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="text-[10px] font-mono text-emerald-400 uppercase tracking-wider font-semibold">
+                Velocity Online
+              </span>
+            </div>
           </div>
         </div>
 
@@ -451,7 +467,7 @@ export default function ChatPage() {
           {!hasUserMessages && !loading && (
             <div className="pt-4">
               <p className="text-[11px] font-mono uppercase tracking-wider text-slate-500 mb-2.5">
-                Suggested Pit Wall Queries
+                Suggested Velocity Queries
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {STARTER_PROMPTS.map((prompt) => (
@@ -482,7 +498,7 @@ export default function ChatPage() {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask Pit Wall Engineer about telemetry, strategy, sector deltas, or season streaks..."
+              placeholder="Ask Velocity about telemetry, strategy, sector deltas, or season streaks..."
               className="flex-1 bg-[#12141D] border border-[#262B3D] rounded-xl px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#E10600] transition-colors"
             />
             <button
