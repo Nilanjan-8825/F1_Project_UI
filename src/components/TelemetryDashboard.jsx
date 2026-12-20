@@ -11,7 +11,7 @@ import {
 import { Activity, Gauge, Plus, X, Loader2, SlidersHorizontal, Zap } from 'lucide-react';
 import { api } from '../api';
 import { cn } from '../lib/utils';
-import CarLoader from './CarLoader';
+import CarLoader, { useGantryPhase } from './CarLoader';
 import RaceContextHeader from './RaceContextHeader';
 import { DriverPortrait, TeamCarRender } from './F1MediaComponents';
 import { DRIVER_DIRECTORY, resolveTeamMeta } from '../lib/f1Media';
@@ -76,6 +76,7 @@ export default function TelemetryDashboard({
   const [telemetry, setTelemetry] = useState(null);
   const [loading, setLoading] = useState(false);
   const [driversLoading, setDriversLoading] = useState(false);
+  const telGantryPhase = useGantryPhase(loading && !telemetry, Boolean(telemetry), 480);
 
   // Fallback schedule loader only if rendered standalone without App props
   useEffect(() => {
@@ -548,9 +549,13 @@ export default function TelemetryDashboard({
       </div>
 
       {/* Synchronized Telemetry Traces */}
-      {loading && !telemetry ? (
+      {telGantryPhase !== 'ready' ? (
         <div className="h-[400px] flex items-center justify-center f1-panel">
-          <CarLoader label="Loading Telemetry Channels" />
+          <CarLoader
+            status={telGantryPhase === 'verified' ? 'verified' : 'loading'}
+            label="Loading Telemetry Channels"
+            verifiedLabel="Telemetry Channels Verified — Green Light"
+          />
         </div>
       ) : telemetry && activeEntries.length > 0 && chartData.length > 0 ? (
         <div className="space-y-5">

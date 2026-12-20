@@ -2,11 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { api } from '../api';
 import { CloudRain, Wind, Thermometer, Droplets } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import CarLoader from './CarLoader';
+import CarLoader, { useGantryPhase } from './CarLoader';
 
 export default function WeatherWidget({ year, event, session }) {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const gantryPhase = useGantryPhase(loading, data.length > 0, 460);
 
   useEffect(() => {
     let active = true;
@@ -24,10 +25,14 @@ export default function WeatherWidget({ year, event, session }) {
     };
   }, [year, event, session]);
 
-  if (loading) {
+  if (gantryPhase !== 'ready') {
     return (
       <div className="f1-panel h-72 flex items-center justify-center">
-        <CarLoader label="Loading Track Meteorology..." />
+        <CarLoader
+          status={gantryPhase === 'verified' ? 'verified' : 'loading'}
+          label="Loading Track Meteorology..."
+          verifiedLabel="Track Meteorology Verified — Green Light"
+        />
       </div>
     );
   }

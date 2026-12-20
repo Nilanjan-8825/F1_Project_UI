@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import {
   Loader2,
@@ -8,6 +8,8 @@ import {
   ChevronRight,
   Cpu,
   User,
+  Search,
+  ArrowUpDown,
 } from 'lucide-react';
 import {
   BarChart,
@@ -69,15 +71,53 @@ function Avatar({ isUser, userAvatar }) {
   );
 }
 
+function MiniGantryLights({ verified }) {
+  const [lit, setLit] = useState(1);
+
+  useEffect(() => {
+    if (verified) return undefined;
+    const t = setInterval(() => setLit((p) => (p >= 5 ? 1 : p + 1)), 280);
+    return () => clearInterval(t);
+  }, [verified]);
+
+  return (
+    <div className="flex items-center gap-1 shrink-0" aria-hidden="true">
+      {[1, 2, 3, 4, 5].map((n) => {
+        const on = verified || lit >= n;
+        return (
+          <span
+            key={n}
+            className="w-1.5 h-1.5 rounded-full transition-all duration-200"
+            style={{
+              backgroundColor: verified ? '#22C55E' : on ? '#E10600' : '#262B3D',
+              boxShadow: verified
+                ? '0 0 6px rgba(34,197,94,0.85)'
+                : on
+                  ? '0 0 6px rgba(225,6,0,0.75)'
+                  : 'none',
+            }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 function IntermediateStepsPanel({ steps = [], isStreaming = false }) {
   const [expanded, setExpanded] = useState(false);
   if (!isStreaming && steps.length === 0) return null;
 
+  const isVerified = !isStreaming && steps.length > 0;
   const showOpen = isStreaming || expanded;
   const activeStep = steps.find((s) => s.status === 'running') || steps[steps.length - 1];
 
   return (
-    <div className="mb-2 w-full rounded-xl bg-[#0B0C10]/90 border border-[#232736] overflow-hidden text-xs">
+    <div
+      className={cn(
+        'mb-2 w-full rounded-xl bg-[#0B0C10]/90 border overflow-hidden text-xs transition-colors duration-300',
+        isVerified ? 'border-emerald-500/40' : 'border-[#232736]'
+      )}
+    >
       <button
         type="button"
         onClick={() => !isStreaming && setExpanded((prev) => !prev)}
@@ -87,14 +127,15 @@ function IntermediateStepsPanel({ steps = [], isStreaming = false }) {
         )}
       >
         <div className="flex items-center gap-2 min-w-0">
-          {isStreaming ? (
-            <Loader2 className="w-3.5 h-3.5 text-[#00E5FF] animate-spin shrink-0" />
-          ) : (
-            <Cpu className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-          )}
-          <span className="font-mono text-[11px] font-semibold text-slate-200 truncate">
+          <MiniGantryLights verified={isVerified} />
+          <span
+            className={cn(
+              'font-mono text-[11px] font-semibold truncate',
+              isVerified ? 'text-emerald-400' : 'text-slate-200'
+            )}
+          >
             {isStreaming
-              ? activeStep?.label || 'Executing Pit Wall telemetry pipeline...'
+              ? activeStep?.label || 'Executing Velocity telemetry pipeline...'
               : `${steps.length} telemetry step${steps.length === 1 ? '' : 's'} verified`}
           </span>
         </div>
@@ -141,6 +182,124 @@ function IntermediateStepsPanel({ steps = [], isStreaming = false }) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function InteractiveVisualTable({ title, rows, columns }) {
+  const [filterText, setFilterText] = useState('');
+  const [sortCol, setSortCol] = useState(null);
+  const [sortAsc, setSortAsc] = useState(true);
+
+  const filteredAndSorted = useMemo(() => {
+    const q = filterText.trim().toLowerCase();
+    let list = q
+      ? rows.filter((r) =>
+          columns.some((col) => String(r[col] ?? '').toLowerCase().includes(q))
+        )
+      : [...rows];
+
+    if (sortCol) {
+      list.sort((a, b) => {
+        const av = a[sortCol];
+        const bv = b[sortCol];
+        const an = Number(String(av ?? '').replace(/[^0-9.-]/g, ''));
+        const bn = Number(String(bv ?? '').replace(/[^0-9.-]/g, ''));
+        const bothNum =
+          String(av ?? '').trim() !== '' &&
+          String(bv ?? '').trim() !== '' &&
+          !Number.isNaN(an) &&
+          !Number.isNaN(bn) &&
+          /^[-+]?\d*\.?\d+/.test(String(av).trim()) &&
+          /^[-+]?\d*\.?\d+/.test(String(bv).trim());
+        const cmp = bothNum
+          ? an - bn
+          : String(av ?? '').localeCompare(String(bv ?? ''), undefined, { numeric: true });
+        return sortAsc ? cmp : -cmp;
+      });
+    }
+    return list;
+  }, [rows, columns, filterText, sortCol, sortAsc]);
+
+  const handleSort = (col) => {
+    if (sortCol === col) {
+      setSortAsc((p) => !p);
+    } else {
+      setSortCol(col);
+      setSortAsc(true);
+    }
+  };
+
+  return (
+    <div className="mt-2 w-full max-w-[340px] sm:max-w-full overflow-hidden bg-[#12141D] border border-[#232736] rounded-xl p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        {title && (
+          <h4 className="text-xs font-heading font-bold italic text-slate-200 uppercase tracking-wider">
+            {title}
+          </h4>
+        )}
+        {rows.length >= 3 && (
+          <div className="relative flex items-center">
+            <Search className="w-3 h-3 text-slate-500 absolute left-2 pointer-events-none" />
+            <input
+              type="text"
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+              placeholder="Filter rows..."
+              className="bg-[#0B0C10] border border-[#262B3D] rounded-md pl-6 pr-2 py-1 text-[10px] font-mono text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-[#00E5FF]/60 w-32 sm:w-40"
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="overflow-x-auto max-h-72 overscroll-contain">
+        <table className="w-full text-left text-xs font-mono tabular-nums">
+          {columns.length > 0 && (
+            <thead className="sticky top-0 bg-[#12141D]">
+              <tr className="border-b border-[#232736] text-slate-400 uppercase text-[10px] tracking-wider">
+                {columns.map((col) => (
+                  <th
+                    key={col}
+                    onClick={() => handleSort(col)}
+                    className="pb-1.5 pr-4 font-semibold cursor-pointer hover:text-white select-none whitespace-nowrap"
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      {col}
+                      <ArrowUpDown
+                        className={cn(
+                          'w-2.5 h-2.5',
+                          sortCol === col ? 'text-[#00E5FF]' : 'text-slate-600'
+                        )}
+                      />
+                    </span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+          )}
+          <tbody className="divide-y divide-[#1E2231]">
+            {filteredAndSorted.map((row, i) => (
+              <tr key={i} className="hover:bg-white/[0.03] transition-colors">
+                {columns.map((col, j) => (
+                  <td key={j} className="py-2 pr-4 text-slate-200 whitespace-nowrap">
+                    {String(row[col] ?? '-')}
+                  </td>
+                ))}
+              </tr>
+            ))}
+            {filteredAndSorted.length === 0 && (
+              <tr>
+                <td
+                  colSpan={Math.max(1, columns.length)}
+                  className="py-4 text-center text-[11px] text-slate-500"
+                >
+                  No matching records
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -219,39 +378,13 @@ export default function ChatMessage({ message, userAvatar, animationDelay = 0 })
           </div>
         )}
 
-        {/* Structured Telemetry Table */}
+        {/* Structured Interactive Telemetry Table */}
         {tableData.length > 0 && (
-          <div className="mt-2 w-full max-w-[340px] sm:max-w-full overflow-x-auto bg-[#12141D] border border-[#232736] rounded-xl p-3">
-            {message.visual_data.title && (
-              <h4 className="text-xs font-heading font-bold italic text-slate-300 uppercase tracking-wider mb-2">
-                {message.visual_data.title}
-              </h4>
-            )}
-            <table className="w-full text-left text-xs font-mono tabular-nums">
-              {tableColumns.length > 0 && (
-                <thead>
-                  <tr className="border-b border-[#232736] text-slate-400 uppercase text-[10px] tracking-wider">
-                    {tableColumns.map((col) => (
-                      <th key={col} className="pb-1.5 pr-4 font-semibold">
-                        {col}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-              )}
-              <tbody className="divide-y divide-[#1E2231]">
-                {tableData.map((row, i) => (
-                  <tr key={i} className="hover:bg-white/[0.03] transition-colors">
-                    {tableColumns.map((col, j) => (
-                      <td key={j} className="py-2 pr-4 text-slate-200">
-                        {String(row[col] ?? '-')}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <InteractiveVisualTable
+            title={message.visual_data?.title}
+            rows={tableData}
+            columns={tableColumns}
+          />
         )}
 
         {/* Bar / Pie Chart Visual */}

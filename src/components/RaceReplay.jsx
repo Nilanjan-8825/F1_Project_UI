@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, createContext } from 'react';
 import { Play, Pause, FastForward, Rewind, RotateCcw, Loader2, Radio, AlertCircle } from 'lucide-react';
 import { DriverPortrait } from './F1MediaComponents';
+import CarLoader, { useGantryPhase } from './CarLoader';
 import { getReplayWebSocketUrl } from '../api';
 import { getFirebaseIdToken, isFirebaseAuthConfigured } from '../lib/firebaseAuth';
 
@@ -431,6 +432,7 @@ const RaceReplay = ({ year, event, session }) => {
   const [loadingSteps, setLoadingSteps] = useState([]);
   const [error, setError] = useState(null);
   const [reconnectTick, setReconnectTick] = useState(0);
+  const replayGantryPhase = useGantryPhase(loading, !error && positions.length > 0, 520);
 
   const wsRef = useRef(null);
   const wsAuthedRef = useRef(false);
@@ -653,27 +655,34 @@ const RaceReplay = ({ year, event, session }) => {
       <div className="flex flex-col h-[72vh] bg-black border border-gray-800 rounded-xl overflow-hidden shadow-2xl">
         {/* Main Content Area */}
         <div className="flex flex-1 overflow-hidden relative">
-          {loading ? (
-            <div className="w-full h-full flex flex-col items-center justify-center gap-4 text-gray-300 px-6">
-              <Loader2 className="w-10 h-10 text-red-500 animate-spin" />
-              <p className="text-sm font-semibold text-white">{statusMessage}</p>
+          {replayGantryPhase !== 'ready' ? (
+            <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-gray-300 px-6">
+              <div>
+                <CarLoader
+                  status={replayGantryPhase === 'verified' ? 'verified' : 'loading'}
+                  label={statusMessage}
+                  verifiedLabel="Replay Telemetry Verified — Lights Out!"
+                />
+              </div>
               {loadingSteps.length > 0 && (
                 <div className="bg-gray-900/90 border border-gray-800 rounded-xl px-4 py-3 w-full max-w-md space-y-2">
-                  {loadingSteps.map((st) => (
-                    <div key={st.step} className="flex items-center gap-2.5 text-xs">
-                      {st.done ? (
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-                      ) : (
-                        <Loader2 className="w-3.5 h-3.5 text-red-500 animate-spin shrink-0" />
-                      )}
-                      <span className={st.done ? 'text-gray-400' : 'text-gray-100 font-medium'}>
-                        {st.message}
-                      </span>
-                    </div>
-                  ))}
+                  {loadingSteps.map((st) => {
+                    const stepDone = st.done || replayGantryPhase === 'verified';
+                    return (
+                      <div key={st.step} className="flex items-center gap-2.5 text-xs">
+                        {stepDone ? (
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0 shadow-[0_0_8px_rgba(34,197,94,0.8)]" />
+                        ) : (
+                          <Loader2 className="w-3.5 h-3.5 text-red-500 animate-spin shrink-0" />
+                        )}
+                        <span className={stepDone ? 'text-emerald-300/90' : 'text-gray-100 font-medium'}>
+                          {st.message}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
-              <p className="text-xs text-gray-500">First load may take 15–30s while FastF1 caches telemetry</p>
             </div>
           ) : error ? (
             <div className="w-full h-full flex flex-col items-center justify-center gap-4 p-6 text-center">

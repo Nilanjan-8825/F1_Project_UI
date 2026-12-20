@@ -8,7 +8,7 @@ import {
   subscribeAuthState,
 } from '../lib/firebaseAuth';
 import { api } from '../api';
-import CarLoader from './CarLoader';
+import CarLoader, { useGantryPhase } from './CarLoader';
 
 /**
  * Cryptographic Authentication & Email Allowlist Gate.
@@ -21,6 +21,7 @@ export default function AuthGate({ children }) {
   const [userProfile, setUserProfile] = useState(null);
   const [accessDeniedMsg, setAccessDeniedMsg] = useState('');
   const [signInBusy, setSignInBusy] = useState(false);
+  const authGantryPhase = useGantryPhase(checking, Boolean(userProfile), 650);
 
   useEffect(() => {
     // Allow zero-config local dev on localhost if VITE_FIREBASE_API_KEY is unset
@@ -107,10 +108,14 @@ export default function AuthGate({ children }) {
     );
   };
 
-  if (checking) {
+  if (authGantryPhase !== 'ready') {
     return (
       <div className="min-h-screen bg-[#0B0C10] flex items-center justify-center p-6">
-        <CarLoader label="Verifying Pit Wall Security Token" />
+        <CarLoader
+          status={authGantryPhase === 'verified' ? 'verified' : 'loading'}
+          label="Verifying Pit Wall Security Token"
+          verifiedLabel="Pit Wall Security Token Verified — Access Granted"
+        />
       </div>
     );
   }

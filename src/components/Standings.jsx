@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { api } from '../api';
-import { Trophy, Award, Users, Calendar } from 'lucide-react';
-import CarLoader from './CarLoader';
+import { Trophy, Award, Users, Calendar, Search, ArrowUpDown } from 'lucide-react';
+import CarLoader, { useGantryPhase } from './CarLoader';
 import { DriverPortrait, TeamCarRender, CountryFlag } from './F1MediaComponents';
 import { resolveTeamMeta, HERO_BACKDROPS } from '../lib/f1Media';
 
@@ -15,6 +15,11 @@ export default function Standings({ year: propYear, setYear: propSetYear }) {
   const [constructors, setConstructors] = useState([]);
   const [loading, setLoading] = useState(false);
   const [bgIdx, setBgIdx] = useState(0);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [teamFilter, setTeamFilter] = useState('all');
+  const [quickFilter, setQuickFilter] = useState('all'); // 'all' | 'winners' | 'top10'
+  const [sortBy, setSortBy] = useState('position'); // 'position' | 'wins' | 'points'
+  const [sortAsc, setSortAsc] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -28,6 +33,7 @@ export default function Standings({ year: propYear, setYear: propSetYear }) {
       if (!active) return;
       setDrivers(Array.isArray(drvData) ? drvData : []);
       setConstructors(Array.isArray(conData) ? conData : []);
+      setTeamFilter('all');
       setLoading(false);
     }
     load();
@@ -37,6 +43,60 @@ export default function Standings({ year: propYear, setYear: propSetYear }) {
   }, [year]);
 
   const rows = mode === 'drivers' ? drivers : constructors;
+  const gantryPhase = useGantryPhase(loading, rows.length > 0, 480);
+
+  const uniqueTeams = useMemo(() => {
+    const s = new Set();
+    for (const d of drivers) {
+      if (d.team) s.add(d.team);
+    }
+    return Array.from(s).sort();
+  }, [drivers]);
+
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    let list = [...rows];
+
+    if (q) {
+      list = list.filter((r) => {
+        const name = mode === 'drivers' ? `${r.full_name || ''} ${r.driver || ''} ${r.team || ''}` : `${r.constructor || ''}`;
+        return (
+          name.toLowerCase().includes(q) ||
+          String(r.nationality || '').toLowerCase().includes(q)
+        );
+      });
+    }
+    if (mode === 'drivers' && teamFilter !== 'all') {
+      list = list.filter((r) => r.team === teamFilter);
+    }
+    if (quickFilter === 'winners') {
+      list = list.filter((r) => Number(r.wins || 0) > 0);
+    } else if (quickFilter === 'top10') {
+      list = list.filter((r) => Number(r.position || 99) <= 10);
+    }
+
+    list.sort((a, b) => {
+      if (sortBy === 'position') {
+        const cmp = Number(a.position || 99) - Number(b.position || 99);
+        return sortAsc ? cmp : -cmp;
+      }
+      if (sortBy === 'wins') {
+        const cmp = Number(b.wins || 0) - Number(a.wins || 0);
+        return sortAsc ? cmp : -cmp;
+      }
+      const cmp = Number(b.points || 0) - Number(a.points || 0);
+      return sortAsc ? cmp : -cmp;
+    });
+    return list;
+  }, [rows, mode, searchQuery, teamFilter, quickFilter, sortBy, sortAsc]);
+
+  const handleSort = (col) => {
+    if (sortBy === col) setSortAsc((v) => !v);
+    else {
+      setSortBy(col);
+      setSortAsc(true);
+    }
+  };
   const topThree = rows.slice(0, 3);
   const maxPoints = rows.length > 0 ? Math.max(1, rows[0].points || 1) : 1;
   const backdrops = HERO_BACKDROPS.standings;
@@ -124,9 +184,13 @@ export default function Standings({ year: propYear, setYear: propSetYear }) {
         </div>
       </div>
 
-      {loading ? (
+      {gantryPhase !== 'ready' ? (
         <div className="f1-panel h-80 flex items-center justify-center">
-          <CarLoader label="Loading Championship Standings..." />
+          <CarLoader
+            status={gantryPhase === 'verified' ? 'verified' : 'loading'}
+            label="Loading Championship Standings..."
+            verifiedLabel="Championship Standings Verified — Green Light"
+          />
         </div>
       ) : (
         <>
@@ -206,19 +270,109 @@ export default function Standings({ year: propYear, setYear: propSetYear }) {
 
           {/* Full Championship Classification Table */}
           <div className="f1-panel overflow-hidden">
+            {/* Interactive Filter & Sort Toolbar */}
+            <div className="px-4 sm:px-5 py-3 bg-[#131622] border-b border-[#232736] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex items-center">
+                  <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={
+                      mode === 'drivers' ? 'Search driver, team, nation...' : 'Search constructor...'
+                    }
+                    className="bg-[#0B0C10] border border-[#262B3D] rounded-lg pl-8 pr-3 py-1.5 text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-[#E10600] w-48 sm:w-56"
+                  />
+                </div>
+
+                {mode === 'drivers' && uniqueTeams.length > 0 && (
+                  <select
+                    value={teamFilter}
+                    onChange={(e) => setTeamFilter(e.target.value)}
+                    className="bg-[#0B0C10] border border-[#262B3D] rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-200 outline-none cursor-pointer"
+                  >
+                    <option value="all">All Teams</option>
+                    {uniqueTeams.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'winners', label: 'Race Winners' },
+                  { id: 'top10', label: 'Top 10' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setQuickFilter(f.id)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-mono uppercase transition-colors ${
+                      quickFilter === f.id
+                        ? 'bg-[#E10600] text-white font-semibold'
+                        : 'bg-[#0B0C10] text-slate-400 border border-[#232736] hover:text-white'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#0F111A] border-b border-[#232736] text-slate-400 text-[11px] font-mono uppercase tracking-wider">
-                    <th className="px-5 py-3.5 w-16">Pos</th>
+                    <th
+                      onClick={() => handleSort('position')}
+                      className="px-5 py-3.5 w-16 cursor-pointer hover:text-white select-none"
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        Pos
+                        <ArrowUpDown
+                          className={`w-3 h-3 ${
+                            sortBy === 'position' ? 'text-[#00E5FF]' : 'text-slate-600'
+                          }`}
+                        />
+                      </span>
+                    </th>
                     <th className="px-4 py-3.5">{mode === 'drivers' ? 'Driver' : 'Constructor'}</th>
                     {mode === 'drivers' && <th className="px-4 py-3.5 hidden sm:table-cell">Team</th>}
-                    <th className="px-4 py-3.5 text-center w-24 hidden md:table-cell">Wins</th>
-                    <th className="px-6 py-3.5 text-right w-48">Points</th>
+                    <th
+                      onClick={() => handleSort('wins')}
+                      className="px-4 py-3.5 text-center w-24 hidden md:table-cell cursor-pointer hover:text-white select-none"
+                    >
+                      <span className="inline-flex items-center justify-center gap-1">
+                        Wins
+                        <ArrowUpDown
+                          className={`w-3 h-3 ${
+                            sortBy === 'wins' ? 'text-[#00E5FF]' : 'text-slate-600'
+                          }`}
+                        />
+                      </span>
+                    </th>
+                    <th
+                      onClick={() => handleSort('points')}
+                      className="px-6 py-3.5 text-right w-48 cursor-pointer hover:text-white select-none"
+                    >
+                      <span className="inline-flex items-center justify-end gap-1">
+                        Points
+                        <ArrowUpDown
+                          className={`w-3 h-3 ${
+                            sortBy === 'points' ? 'text-[#00E5FF]' : 'text-slate-600'
+                          }`}
+                        />
+                      </span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1C2030]">
-                  {rows.map((row, idx) => {
+                  {filteredRows.map((row, idx) => {
                     const teamName = mode === 'drivers' ? row.team : row.constructor;
                     const meta = resolveTeamMeta(teamName);
                     const pct = Math.max(3, Math.round(((row.points || 0) / maxPoints) * 100));
@@ -299,10 +453,12 @@ export default function Standings({ year: propYear, setYear: propSetYear }) {
                     );
                   })}
 
-                  {rows.length === 0 && (
+                  {filteredRows.length === 0 && (
                     <tr>
                       <td colSpan={5} className="px-6 py-12 text-center text-xs font-mono uppercase text-slate-500">
-                        No classification data available for {year}
+                        {rows.length === 0
+                          ? `No classification data available for ${year}`
+                          : 'No entries match your active search/filter criteria'}
                       </td>
                     </tr>
                   )}

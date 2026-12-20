@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Plus,
   Send,
@@ -7,6 +7,8 @@ import {
   X,
   User,
   ChevronLeft,
+  ChevronDown,
+  ChevronUp,
   MessageSquare,
   Cpu,
   Sparkles,
@@ -18,12 +20,42 @@ import AvatarSelectionModal from './AvatarSelectionModal';
 import { DriverPortrait } from './F1MediaComponents';
 import { cn } from '../lib/utils';
 
-const STARTER_PROMPTS = [
-  'Who had the longest podium streak in 2024?',
-  'Compare Verstappen and Norris race pace in 2024 São Paulo GP',
-  'Which driver gained the most positions in 2024 British GP?',
-  'Show pit stop strategy breakdown for 2024 Monaco GP',
-];
+function buildSuggestedPrompts(seasonYear) {
+  return [
+    {
+      category: 'Strategy & Degradation',
+      prompt: `Evaluate team tyre strategies, stint lengths & degradation in the ${seasonYear} Bahrain Grand Prix`,
+    },
+    {
+      category: 'Strategy & Degradation',
+      prompt: `Analyze pit stop windows and undercut effectiveness in the ${seasonYear} Monaco Grand Prix`,
+    },
+    {
+      category: 'Pace & Sector Deltas',
+      prompt: `Compare clean race pace and sector-by-sector bottlenecks in the ${seasonYear} Australian Grand Prix`,
+    },
+    {
+      category: 'Pace & Sector Deltas',
+      prompt: `Which driver had the most consistent clean-lap pace in the ${seasonYear} British Grand Prix?`,
+    },
+    {
+      category: 'Qualifying & Grid Execution',
+      prompt: `Analyze Q1-Q3 qualifying progression and pole margin in the ${seasonYear} Abu Dhabi Grand Prix`,
+    },
+    {
+      category: 'Qualifying & Grid Execution',
+      prompt: `Which drivers gained the most grid-to-finish positions in the ${seasonYear} São Paulo Grand Prix?`,
+    },
+    {
+      category: 'Championship Intelligence',
+      prompt: `Who achieved the longest podium streak and highest win conversion rate in ${seasonYear}?`,
+    },
+    {
+      category: 'Championship Intelligence',
+      prompt: `Compare constructor points scoring efficiency and DNF attrition across the ${seasonYear} season`,
+    },
+  ];
+}
 
 function generateThreadTitle(text) {
   if (!text) return 'New Velocity Session';
@@ -98,7 +130,7 @@ function createThread() {
     messages: [
       {
         role: 'assistant',
-        text: 'Velocity online. Ask about lap telemetry, tire degradation, pit strategy, or full-season championship statistics.',
+        text: 'Velocity Strategy & Telemetry Intelligence online. Select an executive briefing below or query tyre degradation, pit windows, sector deltas, or full-season championship analytics.',
       },
     ],
     createdAt: Date.now(),
@@ -123,20 +155,29 @@ export default function ChatPage({ userProfile, onQuotaUpdate }) {
   const [loading, setLoading] = useState(false);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const [userAvatar, setUserAvatar] = useState(() => loadAvatar());
-  const messagesEndRef = useRef(null);
+  const [promptYear, setPromptYear] = useState('2026');
+  const [quickTrayOpen, setQuickTrayOpen] = useState(false);
+  const messagesContainerRef = useRef(null);
   const inputRef = useRef(null);
 
   const activeThread = threads.find((t) => t.id === activeThreadId) || threads[0];
   const hasUserMessages = activeThread?.messages?.some((m) => m.role === 'user');
   const quotaRemaining = userProfile?.chat_remaining_today;
   const quotaLimit = userProfile?.chat_daily_limit;
+  const starterPrompts = useMemo(() => buildSuggestedPrompts(promptYear), [promptYear]);
 
   useEffect(() => {
     saveThreads(threads);
   }, [threads]);
 
+  // Scroll ONLY the internal chat feed container — avoids window scroll jumping during SSE streaming
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    container.scrollTo({
+      top: container.scrollHeight,
+      behavior: 'smooth',
+    });
   }, [activeThread?.messages, loading]);
 
   useEffect(() => {
@@ -453,32 +494,60 @@ export default function ChatPage({ userProfile, onQuotaUpdate }) {
           </div>
         </div>
 
-        {/* Messages Feed */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 max-w-4xl w-full mx-auto">
+        {/* Messages Feed (strictly isolated scroll container) */}
+        <div
+          ref={messagesContainerRef}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4 max-w-4xl w-full mx-auto"
+        >
           {activeThread?.messages.map((msg, idx) => (
             <ChatMessage
               key={msg.id || `${activeThreadId}-${idx}`}
               message={msg}
               userAvatar={userAvatar}
               animationDelay={0}
+              onSelectPrompt={(q) => sendMessageText(q)}
             />
           ))}
 
           {!hasUserMessages && !loading && (
-            <div className="pt-4">
-              <p className="text-[11px] font-mono uppercase tracking-wider text-slate-500 mb-2.5">
-                Suggested Velocity Queries
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {STARTER_PROMPTS.map((prompt) => (
+            <div className="pt-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#00E5FF]" />
+                  <span>Executive Briefing Templates</span>
+                </p>
+                <div className="flex items-center gap-1 bg-[#12141D] border border-[#232736] rounded-lg p-1">
+                  {['2026', '2025', '2024', '2023'].map((yr) => (
+                    <button
+                      key={yr}
+                      type="button"
+                      onClick={() => setPromptYear(yr)}
+                      className={cn(
+                        'px-2 py-0.5 rounded text-[10px] font-mono font-bold transition-colors',
+                        promptYear === yr
+                          ? 'bg-[#E10600] text-white'
+                          : 'text-slate-400 hover:text-white'
+                      )}
+                    >
+                      {yr}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {starterPrompts.map((item) => (
                   <button
-                    key={prompt}
+                    key={item.prompt}
                     type="button"
-                    onClick={() => sendMessageText(prompt)}
-                    className="flex items-center gap-2 text-left px-3.5 py-2.5 rounded-xl bg-[#12141D] hover:bg-[#171A26] border border-[#232736] hover:border-[#00E5FF]/40 text-xs text-slate-200 transition-all"
+                    onClick={() => sendMessageText(item.prompt)}
+                    className="flex flex-col items-start gap-1 text-left px-3.5 py-3 rounded-xl bg-[#12141D] hover:bg-[#171A26] border border-[#232736] hover:border-[#00E5FF]/40 transition-all group"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-[#00E5FF] shrink-0" />
-                    <span className="line-clamp-2">{prompt}</span>
+                    <span className="text-[9px] font-mono uppercase tracking-wider text-[#00E5FF] bg-[#00E5FF]/10 px-1.5 py-0.5 rounded border border-[#00E5FF]/25">
+                      {item.category}
+                    </span>
+                    <span className="text-xs text-slate-200 group-hover:text-white line-clamp-2 leading-snug">
+                      {item.prompt}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -486,13 +555,44 @@ export default function ChatPage({ userProfile, onQuotaUpdate }) {
           )}
 
           {loading && !activeThread?.messages.some((m) => m.isStreaming) && <F1StartingLights />}
-
-          <div ref={messagesEndRef} />
         </div>
 
-        {/* Input Dock */}
-        <div className="p-4 border-t border-[#232736] bg-[#0E1018]/90 backdrop-blur-md shrink-0">
-          <form onSubmit={handleSubmit} className="flex gap-2.5 items-center max-w-4xl mx-auto">
+        {/* Input Dock + Mid-Session Quick Prompts Drawer */}
+        <div className="border-t border-[#232736] bg-[#0E1018]/90 backdrop-blur-md shrink-0">
+          {hasUserMessages && (
+            <div className="max-w-4xl mx-auto px-4 pt-2">
+              <button
+                type="button"
+                onClick={() => setQuickTrayOpen((v) => !v)}
+                className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400 hover:text-white transition-colors"
+              >
+                <Sparkles className="w-3 h-3 text-[#00E5FF]" />
+                <span>Suggested Follow-Up Queries</span>
+                {quickTrayOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+              </button>
+              {quickTrayOpen && (
+                <div className="mt-2 pb-1 flex flex-wrap gap-1.5">
+                  {starterPrompts.slice(0, 4).map((item) => (
+                    <button
+                      key={item.prompt}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => {
+                        setQuickTrayOpen(false);
+                        sendMessageText(item.prompt);
+                      }}
+                      className="text-[11px] px-2.5 py-1 rounded-lg bg-[#12141D] hover:bg-[#191D2B] text-slate-300 hover:text-white border border-[#262B3D] hover:border-[#00E5FF]/40 transition-colors disabled:opacity-40"
+                    >
+                      {item.prompt}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="p-4">
+            <form onSubmit={handleSubmit} className="flex gap-2.5 items-center max-w-4xl mx-auto">
             <input
               ref={inputRef}
               type="text"
@@ -501,14 +601,15 @@ export default function ChatPage({ userProfile, onQuotaUpdate }) {
               placeholder="Ask Velocity about telemetry, strategy, sector deltas, or season streaks..."
               className="flex-1 bg-[#12141D] border border-[#262B3D] rounded-xl px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#E10600] transition-colors"
             />
-            <button
-              type="submit"
-              disabled={!input.trim() || loading}
-              className="w-11 h-11 rounded-xl bg-[#E10600] hover:bg-[#B00500] text-white flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed transition-colors shrink-0 shadow-lg shadow-[#E10600]/20"
-            >
-              <Send className="w-4 h-4" />
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={!input.trim() || loading}
+                className="w-11 h-11 rounded-xl bg-[#E10600] hover:bg-[#B00500] text-white flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed transition-colors shrink-0 shadow-lg shadow-[#E10600]/20"
+              >
+                <Send className="w-4 h-4" />
+              </button>
+            </form>
+          </div>
         </div>
       </main>
 

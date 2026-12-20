@@ -1,12 +1,14 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Send, X, Maximize2, Cpu, Sparkles } from 'lucide-react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { Send, X, Maximize2, Cpu, Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
 import { api } from '../api';
 import ChatMessage from './ChatMessage';
 import { cleanEventTitle } from '../lib/f1Media';
 
+const PROMPT_CATEGORIES = ['All', 'Strategy', 'Pace', 'Quali', 'Season'];
+
 /**
  * Docked Velocity AI Sidebar (Variant 1C).
- * Streams intermediate reasoning steps, structured tables & remaining per-email daily quota.
+ * Streams intermediate reasoning steps, executive briefings, interactive tables & daily quota.
  */
 export default function AiEngineerDrawer({
   isOpen,
@@ -22,24 +24,62 @@ export default function AiEngineerDrawer({
     {
       id: 'welcome',
       role: 'assistant',
-      text: 'Velocity online. Ask about tire strategy, sector deltas, weather, or full-season streaks.',
+      text: 'Velocity Strategy & Telemetry Intelligence online. Select a suggested briefing below or ask about tyre degradation, pit windows, sector bottlenecks, or championship trends.',
     },
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const endRef = useRef(null);
+  const [promptsOpen, setPromptsOpen] = useState(true);
+  const [promptCategory, setPromptCategory] = useState('All');
+  const messagesContainerRef = useRef(null);
 
+  // Scroll ONLY the internal chat feed container — never call scrollIntoView() which scrolls the parent window!
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    container.scrollTo({
+      top: container.scrollHeight,
+      behavior: 'smooth',
+    });
   }, [messages, loading]);
+
+  const shortGp = cleanEventTitle(event);
+  const suggestedPrompts = useMemo(() => {
+    const targetGp = event ? `${year} ${shortGp}` : `${year} Bahrain Grand Prix`;
+    return [
+      {
+        category: 'Strategy',
+        label: `Tyre strategies & stint degradation across teams in ${targetGp}`,
+      },
+      {
+        category: 'Strategy',
+        label: `Evaluate pit stop windows, undercuts & compound pace in ${targetGp}`,
+      },
+      {
+        category: 'Pace',
+        label: `Compare clean race pace & sector-by-sector deficits in ${targetGp}`,
+      },
+      {
+        category: 'Quali',
+        label: `Qualifying Q1-Q3 progression, pole margin & knockouts in ${targetGp}`,
+      },
+      {
+        category: 'Pace',
+        label: `How did track temperature & weather evolution impact ${targetGp}?`,
+      },
+      {
+        category: 'Season',
+        label: `Compare win conversion rates & longest podium streaks in ${year}`,
+      },
+    ];
+  }, [year, event, shortGp]);
 
   if (!isOpen) return null;
 
-  const shortGp = cleanEventTitle(event);
-  const quickPrompts = [
-    event ? `Tire strategy & pit stops in ${year} ${shortGp}` : `Longest podium streak in ${year}`,
-    event ? `Fastest lap & sector breakdown in ${year} ${shortGp}` : `Most race wins in ${year}`,
-  ];
+  const visiblePrompts =
+    promptCategory === 'All'
+      ? suggestedPrompts
+      : suggestedPrompts.filter((p) => p.category === promptCategory);
 
   const quotaRemaining = userProfile?.chat_remaining_today;
   const quotaLimit = userProfile?.chat_daily_limit;
@@ -102,7 +142,7 @@ export default function AiEngineerDrawer({
   };
 
   return (
-    <aside className="w-full sm:w-[390px] xl:w-[420px] shrink-0 bg-[#0D0F17] border-l border-[#1F2434] flex flex-col h-[calc(100vh-3.5rem)] lg:h-screen fixed lg:sticky right-0 top-14 lg:top-0 z-40 shadow-2xl">
+    <aside className="w-full sm:w-[390px] xl:w-[420px] shrink-0 bg-[#0D0F17] border-l border-[#1F2434] flex flex-col h-[calc(100vh-3.5rem)] lg:h-screen fixed lg:sticky right-0 top-14 lg:top-0 z-40 shadow-2xl overscroll-contain">
       {/* Header */}
       <div className="px-4 py-3.5 bg-[#121520] border-b border-[#232736] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -146,28 +186,72 @@ export default function AiEngineerDrawer({
         </div>
       </div>
 
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
+      {/* Messages (strictly isolated scroll container) */}
+      <div
+        ref={messagesContainerRef}
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-4"
+      >
         {messages.map((msg, i) => (
-          <ChatMessage key={msg.id || i} message={msg} animationDelay={0} />
+          <ChatMessage
+            key={msg.id || i}
+            message={msg}
+            animationDelay={0}
+            onSelectPrompt={(q) => sendPrompt(q)}
+          />
         ))}
-        <div ref={endRef} />
       </div>
 
-      {/* Contextual Quick Prompts */}
-      <div className="px-3.5 pt-2 pb-1 flex flex-wrap gap-1.5 border-t border-[#1E2230] bg-[#0F111A]">
-        {quickPrompts.map((qp, idx) => (
+      {/* Categorized Contextual Suggested Questions */}
+      <div className="border-t border-[#1E2230] bg-[#0F111A]">
+        <div className="px-3.5 py-1.5 flex items-center justify-between gap-2">
           <button
-            key={idx}
             type="button"
-            disabled={loading}
-            onClick={() => sendPrompt(qp)}
-            className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-md bg-[#161926] hover:bg-[#1E2234] text-slate-300 border border-[#262B3D] truncate max-w-full transition-colors disabled:opacity-40"
+            onClick={() => setPromptsOpen((v) => !v)}
+            className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400 hover:text-white transition-colors"
           >
-            <Sparkles className="w-3 h-3 text-[#00E5FF] shrink-0" />
-            <span className="truncate">{qp}</span>
+            <Sparkles className="w-3 h-3 text-[#00E5FF]" />
+            <span>Suggested Briefings ({visiblePrompts.length})</span>
+            {promptsOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
           </button>
-        ))}
+
+          {promptsOpen && (
+            <div className="flex items-center gap-1 overflow-x-auto scrollbar-hide">
+              {PROMPT_CATEGORIES.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setPromptCategory(cat)}
+                  className={`px-1.5 py-0.5 rounded text-[9px] font-mono uppercase transition-colors ${
+                    promptCategory === cat
+                      ? 'bg-[#00E5FF]/20 text-[#00E5FF] border border-[#00E5FF]/40 font-semibold'
+                      : 'text-slate-500 hover:text-slate-300'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {promptsOpen && (
+          <div className="px-3.5 pb-2 max-h-28 overflow-y-auto overscroll-contain flex flex-col gap-1.5">
+            {visiblePrompts.map((item, idx) => (
+              <button
+                key={idx}
+                type="button"
+                disabled={loading}
+                onClick={() => sendPrompt(item.label)}
+                className="flex items-center justify-between gap-2 text-left text-[11px] px-2.5 py-1.5 rounded-md bg-[#161926] hover:bg-[#1E2234] text-slate-200 border border-[#262B3D] hover:border-[#00E5FF]/40 transition-colors disabled:opacity-40"
+              >
+                <span className="truncate">{item.label}</span>
+                <span className="text-[9px] font-mono uppercase px-1.5 py-0.2 rounded bg-[#0B0C10] text-slate-400 border border-[#232736] shrink-0">
+                  {item.category}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Input */}
