@@ -15,6 +15,9 @@ export default function ReplayDashboard({
   session,
   setSession,
   schedule = [],
+  onReplayLapChange,
+  replaySeekRequest,
+  defaultViewMode = '2d',
 }) {
   return (
     <div className="space-y-5 animate-fade-in">
@@ -31,7 +34,14 @@ export default function ReplayDashboard({
 
       {event ? (
         <div className="space-y-5">
-          <RaceReplay year={year} event={event} session={session} />
+          <RaceReplay
+            year={year}
+            event={event}
+            session={session}
+            onLapChange={onReplayLapChange}
+            seekRequest={replaySeekRequest}
+            initialViewMode={defaultViewMode}
+          />
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div className="lg:col-span-7">

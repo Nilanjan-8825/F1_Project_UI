@@ -1,14 +1,50 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Send, X, Maximize2, Cpu, Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
+import { Send, X, Maximize2, Cpu, Sparkles, ChevronDown, ChevronUp, Radio, Plus } from 'lucide-react';
 import { api } from '../api';
 import ChatMessage from './ChatMessage';
 import { cleanEventTitle } from '../lib/f1Media';
 
-const PROMPT_CATEGORIES = ['All', 'Strategy', 'Pace', 'Quali', 'Season'];
+const PROMPT_CATEGORIES = ['All', 'Live', 'Sim', 'Strategy', 'Radio', 'Pace'];
+const THREADS_KEY = 'f1_chat_threads';
+
+function upsertDrawerThreadToStorage(sessionId, messages) {
+  if (!sessionId) return;
+  try {
+    const raw = localStorage.getItem(THREADS_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    const firstUser = messages.find((m) => m.role === 'user')?.text || 'Velocity Session';
+    const cleanTitle = firstUser.replace(/[#*_`]/g, '').trim();
+    const title = cleanTitle.length > 36 ? cleanTitle.slice(0, 36) + '…' : cleanTitle;
+    const sanitizedMsgs = messages.map((m) => ({ ...m, isStreaming: false }));
+
+    const idx = list.findIndex((t) => t.sessionId === sessionId);
+    if (idx >= 0) {
+      list[idx] = {
+        ...list[idx],
+        title: list[idx].title === 'New Velocity Session' ? title : list[idx].title,
+        messages: sanitizedMsgs,
+        updatedAt: Date.now(),
+      };
+    } else {
+      list.unshift({
+        id: crypto.randomUUID(),
+        title,
+        sessionId,
+        messages: sanitizedMsgs,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+    }
+    localStorage.setItem(THREADS_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 /**
  * Docked Velocity AI Sidebar (Variant 1C).
- * Streams intermediate reasoning steps, executive briefings, interactive tables & daily quota.
+ * Streams intermediate reasoning steps, executive briefings, interactive tables,
+ * spoiler-safe Live Replay lap sync, What-If simulations & dashboard deep-link actions.
  */
 export default function AiEngineerDrawer({
   isOpen,
@@ -16,21 +52,27 @@ export default function AiEngineerDrawer({
   onExpandFull,
   year,
   event,
+  session = 'R',
+  activeTab = 'replay',
+  replayLap = 1,
+  replayTotalLaps = 0,
   userProfile,
   onQuotaUpdate,
+  onExecuteAction,
 }) {
   const [sessionId, setSessionId] = useState(null);
   const [messages, setMessages] = useState([
     {
       id: 'welcome',
       role: 'assistant',
-      text: 'Velocity Strategy & Telemetry Intelligence online. Select a suggested briefing below or ask about tyre degradation, pit windows, sector bottlenecks, or championship trends.',
+      text: 'Velocity Strategy & Telemetry Intelligence online. Sync to the live replay lap, run a What-If pit simulation, inspect FIA steward & team radio dispatches, or export executive briefs.',
     },
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [promptsOpen, setPromptsOpen] = useState(true);
   const [promptCategory, setPromptCategory] = useState('All');
+  const [replaySyncEnabled, setReplaySyncEnabled] = useState(true);
   const messagesContainerRef = useRef(null);
 
   // Scroll ONLY the internal chat feed container — never call scrollIntoView() which scrolls the parent window!
@@ -44,35 +86,37 @@ export default function AiEngineerDrawer({
   }, [messages, loading]);
 
   const shortGp = cleanEventTitle(event);
+  const isReplayActive = activeTab === 'replay' && Boolean(event) && replayLap >= 1;
+
   const suggestedPrompts = useMemo(() => {
     const targetGp = event ? `${year} ${shortGp}` : `${year} Bahrain Grand Prix`;
+    const lapNum = Math.max(1, Number(replayLap) || 1);
     return [
       {
-        category: 'Strategy',
-        label: `Tyre strategies & stint degradation across teams in ${targetGp}`,
+        category: 'Live',
+        label:
+          isReplayActive && replaySyncEnabled
+            ? `Race state & pit window assessment as of Lap ${lapNum} in ${targetGp}`
+            : `Evaluate team tyre strategies & stint degradation in ${targetGp}`,
+      },
+      {
+        category: 'Sim',
+        label: `Simulate a 1-stop vs 2-stop undercut strategy for the leaders in ${targetGp}`,
+      },
+      {
+        category: 'Radio',
+        label: `Correlate FIA steward penalties, flags & team radio clips in ${targetGp}`,
       },
       {
         category: 'Strategy',
-        label: `Evaluate pit stop windows, undercuts & compound pace in ${targetGp}`,
+        label: `Which teams lost time from high stint degradation in ${targetGp}?`,
       },
       {
         category: 'Pace',
         label: `Compare clean race pace & sector-by-sector deficits in ${targetGp}`,
       },
-      {
-        category: 'Quali',
-        label: `Qualifying Q1-Q3 progression, pole margin & knockouts in ${targetGp}`,
-      },
-      {
-        category: 'Pace',
-        label: `How did track temperature & weather evolution impact ${targetGp}?`,
-      },
-      {
-        category: 'Season',
-        label: `Compare win conversion rates & longest podium streaks in ${year}`,
-      },
     ];
-  }, [year, event, shortGp]);
+  }, [year, event, shortGp, isReplayActive, replaySyncEnabled, replayLap]);
 
   if (!isOpen) return null;
 
@@ -97,46 +141,67 @@ export default function AiEngineerDrawer({
     ]);
     setLoading(true);
 
-    await api.chatStream(q, sessionId, (evt) => {
-      if (evt.type === 'step') {
-        setMessages((prev) =>
-          prev.map((m) => {
-            if (m.id !== streamMsgId) return m;
-            const steps = Array.isArray(m.steps) ? [...m.steps] : [];
-            const i = steps.findIndex((s) => s.id === evt.id);
-            if (i >= 0) steps[i] = { ...steps[i], ...evt };
-            else steps.push(evt);
-            return { ...m, steps };
-          })
-        );
-      } else if (evt.type === 'final') {
-        if (evt.session_id) setSessionId(evt.session_id);
-        if (evt.quota_remaining != null && onQuotaUpdate) {
-          onQuotaUpdate(evt.quota_remaining, evt.quota_limit);
+    const chatContext = {
+      active_year: year ? Number(year) : undefined,
+      active_event: event || undefined,
+      active_session: session || 'R',
+      replay_lap:
+        isReplayActive && replaySyncEnabled && Number(replayLap) >= 1
+          ? Math.floor(Number(replayLap))
+          : undefined,
+    };
+
+    await api.chatStream(
+      q,
+      sessionId,
+      (evt) => {
+        if (evt.type === 'step') {
+          setMessages((prev) =>
+            prev.map((m) => {
+              if (m.id !== streamMsgId) return m;
+              const steps = Array.isArray(m.steps) ? [...m.steps] : [];
+              const i = steps.findIndex((s) => s.id === evt.id);
+              if (i >= 0) steps[i] = { ...steps[i], ...evt };
+              else steps.push(evt);
+              return { ...m, steps };
+            })
+          );
+        } else if (evt.type === 'final') {
+          if (evt.session_id) setSessionId(evt.session_id);
+          if (evt.quota_remaining != null && onQuotaUpdate) {
+            onQuotaUpdate(evt.quota_remaining, evt.quota_limit);
+          }
+          setMessages((prev) => {
+            const updated = prev.map((m) =>
+              m.id === streamMsgId
+                ? {
+                    ...m,
+                    text: evt.text,
+                    visual_data: evt.visual_data,
+                    actions: evt.actions,
+                    citations: evt.citations,
+                    isStreaming: false,
+                  }
+                : m
+            );
+            if (evt.session_id) {
+              upsertDrawerThreadToStorage(evt.session_id, updated);
+            }
+            return updated;
+          });
+        } else if (evt.type === 'error') {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === streamMsgId
+                ? { ...m, text: evt.message || 'Communication error.', isStreaming: false }
+                : m
+            )
+          );
         }
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === streamMsgId
-              ? {
-                  ...m,
-                  text: evt.text,
-                  visual_data: evt.visual_data,
-                  citations: evt.citations,
-                  isStreaming: false,
-                }
-              : m
-          )
-        );
-      } else if (evt.type === 'error') {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === streamMsgId
-              ? { ...m, text: evt.message || 'Communication error.', isStreaming: false }
-              : m
-          )
-        );
-      }
-    });
+      },
+      userProfile?.name || 'Guest',
+      chatContext
+    );
 
     setLoading(false);
   };
@@ -169,8 +234,25 @@ export default function AiEngineerDrawer({
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
-            onClick={onExpandFull}
-            title="Open Full Velocity Workspace"
+            onClick={() => {
+              setSessionId(null);
+              setMessages([
+                {
+                  id: 'welcome',
+                  role: 'assistant',
+                  text: 'New Velocity session ready. Your previous session is saved in Velocity Sessions.',
+                },
+              ]);
+            }}
+            title="Start New Drawer Session"
+            className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onExpandFull(sessionId)}
+            title="Open Full Velocity Workspace & History"
             className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
           >
             <Maximize2 className="w-4 h-4" />
@@ -186,6 +268,38 @@ export default function AiEngineerDrawer({
         </div>
       </div>
 
+      {/* Live Replay Frame Awareness Bar (Spoiler-Free Sync Toggle) */}
+      {isReplayActive && (
+        <div className="px-3.5 py-2 bg-[#0F131E] border-b border-[#1F2537] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Radio
+              className={`w-3.5 h-3.5 shrink-0 ${
+                replaySyncEnabled ? 'text-emerald-400 animate-pulse' : 'text-slate-500'
+              }`}
+            />
+            <span className="text-[10px] font-mono uppercase tracking-wider text-slate-300 truncate">
+              Replay Sync:{' '}
+              <strong className={replaySyncEnabled ? 'text-emerald-400' : 'text-slate-500'}>
+                Lap {Math.floor(replayLap)}
+                {replayTotalLaps > 0 ? `/${replayTotalLaps}` : ''}
+              </strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setReplaySyncEnabled((v) => !v)}
+            className={`px-2 py-0.5 rounded text-[9px] font-mono uppercase border transition-colors shrink-0 ${
+              replaySyncEnabled
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 font-semibold'
+                : 'bg-[#0B0C10] text-slate-400 border-[#262B3D] hover:text-white'
+            }`}
+            title="When enabled, Velocity locks telemetry analysis up to the current Live Replay lap (spoiler-free)"
+          >
+            {replaySyncEnabled ? 'Synced (No Spoilers)' : 'Full Race'}
+          </button>
+        </div>
+      )}
+
       {/* Messages (strictly isolated scroll container) */}
       <div
         ref={messagesContainerRef}
@@ -196,7 +310,7 @@ export default function AiEngineerDrawer({
             key={msg.id || i}
             message={msg}
             animationDelay={0}
-            onSelectPrompt={(q) => sendPrompt(q)}
+            onExecuteAction={onExecuteAction}
           />
         ))}
       </div>

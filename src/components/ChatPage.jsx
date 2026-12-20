@@ -12,6 +12,7 @@ import {
   MessageSquare,
   Cpu,
   Sparkles,
+  Cloud,
 } from 'lucide-react';
 import { api } from '../api';
 import ChatMessage from './ChatMessage';
@@ -23,28 +24,28 @@ import { cn } from '../lib/utils';
 function buildSuggestedPrompts(seasonYear) {
   return [
     {
-      category: 'Strategy & Degradation',
-      prompt: `Evaluate team tyre strategies, stint lengths & degradation in the ${seasonYear} Bahrain Grand Prix`,
+      category: 'What-If Strategy Simulator',
+      prompt: `Simulate an earlier undercut pit stop vs actual strategy for the leaders in the ${seasonYear} Bahrain Grand Prix`,
+    },
+    {
+      category: 'What-If Strategy Simulator',
+      prompt: `Compare 1-stop Medium-Hard vs 2-stop Soft-Hard-Soft projected race time in the ${seasonYear} Australian Grand Prix`,
+    },
+    {
+      category: 'Stewards & Team Radio',
+      prompt: `Correlate FIA steward penalties, sudden lap-time losses, and team radio clips in the ${seasonYear} Bahrain Grand Prix`,
     },
     {
       category: 'Strategy & Degradation',
-      prompt: `Analyze pit stop windows and undercut effectiveness in the ${seasonYear} Monaco Grand Prix`,
+      prompt: `Evaluate team tyre strategies, stint lengths & degradation in the ${seasonYear} Monaco Grand Prix`,
     },
     {
       category: 'Pace & Sector Deltas',
-      prompt: `Compare clean race pace and sector-by-sector bottlenecks in the ${seasonYear} Australian Grand Prix`,
-    },
-    {
-      category: 'Pace & Sector Deltas',
-      prompt: `Which driver had the most consistent clean-lap pace in the ${seasonYear} British Grand Prix?`,
+      prompt: `Compare clean race pace and sector-by-sector bottlenecks in the ${seasonYear} British Grand Prix`,
     },
     {
       category: 'Qualifying & Grid Execution',
       prompt: `Analyze Q1-Q3 qualifying progression and pole margin in the ${seasonYear} Abu Dhabi Grand Prix`,
-    },
-    {
-      category: 'Qualifying & Grid Execution',
-      prompt: `Which drivers gained the most grid-to-finish positions in the ${seasonYear} São Paulo Grand Prix?`,
     },
     {
       category: 'Championship Intelligence',
@@ -138,7 +139,12 @@ function createThread() {
   };
 }
 
-export default function ChatPage({ userProfile, onQuotaUpdate }) {
+export default function ChatPage({
+  userProfile,
+  onQuotaUpdate,
+  onExecuteAction,
+  initialSessionId = null,
+}) {
   const [threads, setThreads] = useState(() => {
     const saved = loadThreads();
     if (saved.length === 0) {
@@ -148,11 +154,16 @@ export default function ChatPage({ userProfile, onQuotaUpdate }) {
   });
   const [activeThreadId, setActiveThreadId] = useState(() => {
     const saved = loadThreads();
+    if (initialSessionId) {
+      const found = saved.find((t) => t.sessionId === initialSessionId);
+      if (found) return found.id;
+    }
     return saved.length > 0 ? saved[0].id : threads[0]?.id;
   });
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [cloudSynced, setCloudSynced] = useState(false);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const [userAvatar, setUserAvatar] = useState(() => loadAvatar());
   const [promptYear, setPromptYear] = useState('2026');
@@ -169,6 +180,78 @@ export default function ChatPage({ userProfile, onQuotaUpdate }) {
   useEffect(() => {
     saveThreads(threads);
   }, [threads]);
+
+  // Hydrate persisted sessions from Cloud Firestore / backend DB on mount & merge with local threads
+  useEffect(() => {
+    let active = true;
+    async function syncFromCloud() {
+      const remoteSessions = await api.getChatSessions(30);
+      if (!active) return;
+      setCloudSynced(true);
+      if (!Array.isArray(remoteSessions) || remoteSessions.length === 0) return;
+
+      setThreads((prev) => {
+        const merged = [...prev];
+        for (const rem of remoteSessions) {
+          if (!rem.session_id || !Array.isArray(rem.messages)) continue;
+          const existingIdx = merged.findIndex((t) => t.sessionId === rem.session_id);
+          if (existingIdx >= 0) {
+            const localMsgs = merged[existingIdx].messages || [];
+            if (rem.messages.length > localMsgs.length && !localMsgs.some((m) => m.isStreaming)) {
+              merged[existingIdx] = {
+                ...merged[existingIdx],
+                title:
+                  merged[existingIdx].title === 'New Velocity Session'
+                    ? rem.title
+                    : merged[existingIdx].title,
+                messages: rem.messages,
+                updatedAt: Math.max(merged[existingIdx].updatedAt || 0, rem.updated_at || 0),
+              };
+            }
+          } else {
+            merged.push({
+              id: `cloud_${rem.session_id}`,
+              title: rem.title || 'Velocity Session',
+              sessionId: rem.session_id,
+              messages: rem.messages,
+              createdAt: rem.created_at || Date.now(),
+              updatedAt: rem.updated_at || Date.now(),
+            });
+          }
+        }
+
+        // Remove empty placeholder thread if real persisted threads exist (unless user actively clicked New Session)
+        const realThreads = merged.filter((t) => t.messages?.some((m) => m.role === 'user'));
+        const finalThreads =
+          realThreads.length > 0 && merged.length > realThreads.length
+            ? [
+                ...merged.filter((t) => !t.messages?.some((m) => m.role === 'user')).slice(0, 1),
+                ...realThreads.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)),
+              ]
+            : merged.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+        // Auto-focus requested session from drawer, or most recent real cloud session if currently on empty placeholder
+        setActiveThreadId((currId) => {
+          if (initialSessionId) {
+            const target = finalThreads.find((t) => t.sessionId === initialSessionId);
+            if (target) return target.id;
+          }
+          const curr = finalThreads.find((t) => t.id === currId);
+          const currEmpty = !curr || !curr.messages?.some((m) => m.role === 'user');
+          if (currEmpty && realThreads.length > 0) {
+            return realThreads[0].id;
+          }
+          return currId;
+        });
+
+        return finalThreads;
+      });
+    }
+    syncFromCloud();
+    return () => {
+      active = false;
+    };
+  }, [initialSessionId]);
 
   // Scroll ONLY the internal chat feed container — avoids window scroll jumping during SSE streaming
   useEffect(() => {
@@ -282,6 +365,7 @@ export default function ChatPage({ userProfile, onQuotaUpdate }) {
                   ...m,
                   text: evt.text,
                   visual_data: evt.visual_data,
+                  actions: evt.actions,
                   citations: evt.citations,
                   isStreaming: false,
                 };
@@ -344,9 +428,20 @@ export default function ChatPage({ userProfile, onQuotaUpdate }) {
         <div className="flex flex-col h-full w-72 overflow-hidden">
           <div className="p-4 border-b border-[#232736]">
             <div className="flex items-center justify-between mb-3">
-              <span className="font-heading font-bold italic uppercase text-xs tracking-wider text-slate-400">
-                Velocity Sessions
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="font-heading font-bold italic uppercase text-xs tracking-wider text-slate-400">
+                  Velocity Sessions
+                </span>
+                {cloudSynced && (
+                  <span
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-[9px] font-mono uppercase text-emerald-400"
+                    title="Synced with Cloud Firestore"
+                  >
+                    <Cloud className="w-2.5 h-2.5" />
+                    Synced
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setSidebarOpen(false)}
@@ -505,7 +600,7 @@ export default function ChatPage({ userProfile, onQuotaUpdate }) {
               message={msg}
               userAvatar={userAvatar}
               animationDelay={0}
-              onSelectPrompt={(q) => sendMessageText(q)}
+              onExecuteAction={onExecuteAction}
             />
           ))}
 

@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useRef, createContext } from 'react';
-import { Play, Pause, FastForward, Rewind, RotateCcw, Loader2, Radio, AlertCircle } from 'lucide-react';
+import React, { useState, useEffect, useRef, createContext, Suspense } from 'react';
+import { Play, Pause, FastForward, Rewind, RotateCcw, Loader2, Radio, AlertCircle, Mountain, Map as MapIcon } from 'lucide-react';
 import { DriverPortrait } from './F1MediaComponents';
 import CarLoader, { useGantryPhase } from './CarLoader';
 import { getReplayWebSocketUrl } from '../api';
 import { getFirebaseIdToken, isFirebaseAuthConfigured } from '../lib/firebaseAuth';
+
+const Circuit3DTopographic = React.lazy(() => import('./Circuit3DTopographic'));
 
 export const RaceReplayContext = createContext();
 
@@ -326,7 +328,7 @@ const TrackMap = ({ trackData, positions, clock, trackStatus, greenFlashPhase, s
   );
 };
 
-const TimingTower = ({ positions, year }) => {
+const TimingTower = ({ positions, year, selectedDriver, onSelectDriver }) => {
   const sortedPositions = [...positions].sort((a, b) => (a.position || 99) - (b.position || 99));
 
   return (
@@ -338,16 +340,21 @@ const TimingTower = ({ positions, year }) => {
           <span>TYRE</span>
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto divide-y divide-[#1C2030]">
+      <div className="flex-1 overflow-y-auto overscroll-contain divide-y divide-[#1C2030]">
         {sortedPositions.map((pos, idx) => {
           const isOut = pos.status === 'OUT';
           const isPit = pos.status === 'PIT';
+          const isSelected = selectedDriver === pos.driver;
           return (
             <div
               key={pos.driver}
-              className={`flex items-center justify-between px-3 py-1.5 hover:bg-white/[0.04] transition-colors ${
-                isOut ? 'opacity-40' : ''
-              }`}
+              onClick={() => onSelectDriver && onSelectDriver(pos.driver)}
+              className={`flex items-center justify-between px-3 py-1.5 cursor-pointer transition-colors ${
+                isSelected
+                  ? 'bg-[#00E5FF]/12 border-l-2 border-l-[#00E5FF]'
+                  : 'hover:bg-white/[0.04]'
+              } ${isOut ? 'opacity-40' : ''}`}
+              title="Click to focus driver in 3D Topographic Chase Cam"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-slate-400 w-5 text-right text-xs font-mono font-bold tabular-nums shrink-0">
@@ -409,8 +416,21 @@ const TimingTower = ({ positions, year }) => {
   );
 };
 
-const RaceReplay = ({ year, event, session }) => {
+const RaceReplay = ({
+  year,
+  event,
+  session,
+  onLapChange,
+  seekRequest,
+  initialViewMode = '2d',
+}) => {
+  const [viewMode, setViewMode] = useState(initialViewMode); // '2d' | '3d'
+  const [selectedDriver, setSelectedDriver] = useState(null);
   const [isPlaying, setIsPlaying] = useState(true);
+
+  useEffect(() => {
+    setViewMode(initialViewMode);
+  }, [initialViewMode]);
   const [speed, setSpeed] = useState(5);
   const [lap, setLap] = useState(1);
   const [maxLaps, setMaxLaps] = useState(1);
@@ -437,6 +457,7 @@ const RaceReplay = ({ year, event, session }) => {
   const wsRef = useRef(null);
   const wsAuthedRef = useRef(false);
   const pendingCmdsRef = useRef([]);
+  const pendingSeekLapRef = useRef(null);
   const speedRef = useRef(speed);
   speedRef.current = speed;
 
@@ -485,6 +506,26 @@ const RaceReplay = ({ year, event, session }) => {
   useEffect(() => {
     return () => clearGreenFlashTimers();
   }, []);
+
+  useEffect(() => {
+    if (onLapChange) {
+      onLapChange(Math.max(1, Math.floor(lap)), maxLaps);
+    }
+  }, [lap, maxLaps, onLapChange]);
+
+  useEffect(() => {
+    if (!seekRequest?.id || !seekRequest?.lap) return;
+    const target = Math.max(1, Number(seekRequest.lap));
+    if (!loading && wsAuthedRef.current) {
+      const clamped = maxLaps > 1 ? Math.min(maxLaps, target) : target;
+      suppressFlashUntilRef.current = Date.now() + 800;
+      setLap(clamped);
+      sendCommand({ action: 'seek_lap', lap: clamped });
+      pendingSeekLapRef.current = null;
+    } else {
+      pendingSeekLapRef.current = target;
+    }
+  }, [seekRequest?.id]);
 
   useEffect(() => {
     if (!year || !event || !session) return;
@@ -586,6 +627,16 @@ const RaceReplay = ({ year, event, session }) => {
 
           if (typeof data.playing === 'boolean') setIsPlaying(data.playing);
           setLoading(false);
+          if (pendingSeekLapRef.current != null) {
+            const seekTarget = Math.max(
+              1,
+              Math.min(data.total_laps || maxLaps || 99, Number(pendingSeekLapRef.current))
+            );
+            pendingSeekLapRef.current = null;
+            suppressFlashUntilRef.current = Date.now() + 800;
+            setLap(seekTarget);
+            sendCommand({ action: 'seek_lap', lap: seekTarget });
+          }
         } else if (data.type === 'lap_update') {
           if (data.lap) setLap(data.lap);
           if (data.total_laps) setMaxLaps(data.total_laps);
@@ -652,7 +703,43 @@ const RaceReplay = ({ year, event, session }) => {
 
   return (
     <RaceReplayContext.Provider value={{ isPlaying, setIsPlaying, speed, setSpeed: handleSelectSpeed, lap, setLap }}>
-      <div className="flex flex-col h-[72vh] bg-black border border-gray-800 rounded-xl overflow-hidden shadow-2xl">
+      <div className="flex flex-col h-[74vh] bg-black border border-[#232736] rounded-xl overflow-hidden shadow-2xl">
+        {/* Top Stage View Switcher: 2D Telemetry Map vs 3D Topographic & Elevation Circuit */}
+        <div className="px-4 py-2 bg-[#11141E] border-b border-[#232736] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 bg-[#090B10] p-1 rounded-lg border border-[#232736]">
+            <button
+              type="button"
+              onClick={() => setViewMode('2d')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-heading font-bold italic uppercase tracking-wider transition-all ${
+                viewMode === '2d'
+                  ? 'bg-[#E10600] text-white shadow-[0_0_12px_rgba(225,6,0,0.45)]'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <MapIcon className="w-3.5 h-3.5" />
+              <span>2D Telemetry Map</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('3d')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-heading font-bold italic uppercase tracking-wider transition-all ${
+                viewMode === '3d'
+                  ? 'bg-[#00E5FF]/20 text-[#00E5FF] border border-[#00E5FF]/50 shadow-[0_0_14px_rgba(0,229,255,0.2)]'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Mountain className="w-3.5 h-3.5" />
+              <span>3D Topographic &amp; Elevation</span>
+            </button>
+          </div>
+
+          <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+            {viewMode === '3d'
+              ? 'Drag to Rotate • Scroll to Zoom • Click Driver in Timing Tower for Chase Cam'
+              : 'FIA Sector Telemetry & Live Track Status'}
+          </span>
+        </div>
+
         {/* Main Content Area */}
         <div className="flex flex-1 overflow-hidden relative">
           {replayGantryPhase !== 'ready' ? (
@@ -698,17 +785,43 @@ const RaceReplay = ({ year, event, session }) => {
             </div>
           ) : (
             <>
-              <div className="flex-1 relative">
-                <TrackMap
-                  trackData={trackData}
-                  positions={positions}
-                  clock={clock}
-                  trackStatus={trackStatus}
-                  greenFlashPhase={greenFlashPhase}
-                  speed={speed}
-                />
+              <div className="flex-1 relative min-w-0">
+                {viewMode === '3d' ? (
+                  <Suspense
+                    fallback={
+                      <div className="h-full w-full flex items-center justify-center bg-[#0B0C10]">
+                        <CarLoader label="Loading 3D Topographic WebGL Engine..." />
+                      </div>
+                    }
+                  >
+                    <Circuit3DTopographic
+                      trackData={trackData}
+                      positions={positions}
+                      clock={clock}
+                      trackStatus={trackStatus}
+                      greenFlashPhase={greenFlashPhase}
+                      speed={speed}
+                      selectedDriver={selectedDriver}
+                      onSelectDriver={setSelectedDriver}
+                    />
+                  </Suspense>
+                ) : (
+                  <TrackMap
+                    trackData={trackData}
+                    positions={positions}
+                    clock={clock}
+                    trackStatus={trackStatus}
+                    greenFlashPhase={greenFlashPhase}
+                    speed={speed}
+                  />
+                )}
               </div>
-              <TimingTower positions={positions} year={year} />
+              <TimingTower
+                positions={positions}
+                year={year}
+                selectedDriver={selectedDriver}
+                onSelectDriver={setSelectedDriver}
+              />
             </>
           )}
         </div>

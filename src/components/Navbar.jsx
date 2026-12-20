@@ -1,6 +1,7 @@
 import { cn } from '../lib/utils';
 import {
   Radio,
+  Mountain,
   Gauge,
   Trophy,
   Cpu,
@@ -19,6 +20,7 @@ export default function Navbar({
 }) {
   const tabs = [
     { id: 'replay', label: 'Live Replay', short: 'Replay', icon: Radio },
+    { id: 'circuit3d', label: '3D Circuit', short: '3D Topo', icon: Mountain },
     { id: 'telemetry', label: 'Telemetry', short: 'Telemetry', icon: Gauge },
     { id: 'standings', label: 'Standings', short: 'Standings', icon: Trophy },
     { id: 'chat', label: 'Velocity', short: 'Velocity', icon: Cpu },

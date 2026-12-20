@@ -150,12 +150,13 @@ export const api = {
     }
   },
 
-  chat: async (question, session_id, user = 'Guest') => {
+  chat: async (question, session_id, user = 'Guest', context = {}) => {
     try {
       const response = await httpClient.post('/chat', {
         question,
         session_id,
         user,
+        ...context,
       });
       return response.data;
     } catch (error) {
@@ -173,7 +174,7 @@ export const api = {
     }
   },
 
-  chatStream: async (question, session_id, onEvent, user = 'Guest') => {
+  chatStream: async (question, session_id, onEvent, user = 'Guest', context = {}) => {
     try {
       const token = await getFirebaseIdToken(false);
       const headers = { 'Content-Type': 'application/json' };
@@ -184,7 +185,7 @@ export const api = {
       const response = await fetch(`${API_BASE_URL}/chat/stream`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ question, session_id, user }),
+        body: JSON.stringify({ question, session_id, user, ...context }),
       });
 
       if (!response.ok || !response.body) {
@@ -237,6 +238,18 @@ export const api = {
           message: 'Error communicating with Velocity.',
         });
       }
+    }
+  },
+
+  getChatSessions: async (limit = 25) => {
+    try {
+      const response = await httpClient.get('/chat/sessions', {
+        params: { limit },
+      });
+      return Array.isArray(response.data?.sessions) ? response.data.sessions : [];
+    } catch (error) {
+      console.warn('Could not load remote chat sessions:', error);
+      return [];
     }
   },
 

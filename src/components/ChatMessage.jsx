@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import {
   Loader2,
@@ -10,6 +10,13 @@ import {
   User,
   Search,
   ArrowUpDown,
+  Download,
+  FileText,
+  Volume2,
+  Square,
+  Gauge,
+  Radio,
+  ArrowUpRight,
 } from 'lucide-react';
 import {
   BarChart,
@@ -186,6 +193,173 @@ function IntermediateStepsPanel({ steps = [], isStreaming = false }) {
   );
 }
 
+const TRUSTED_RADIO_MP3_RE = /^https:\/\/(livetiming|media)\.formula1\.com\/[^\s"']+\.mp3$/i;
+
+function sanitizeCsvCell(val) {
+  const str = String(val ?? '');
+  // Prevent spreadsheet formula injection while preserving signed numbers like -1.245 or +0.312
+  const needsFormulaGuard =
+    /^[=+\-@]/.test(str) && !/^[+-]?\d+(\.\d+)?([s%]|L)?$/i.test(str.trim());
+  const safe = needsFormulaGuard ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+function downloadTableCsv(title, columns, rows) {
+  if (!columns.length || !rows.length) return;
+  const header = columns.map(sanitizeCsvCell).join(',');
+  const lines = rows.map((row) => columns.map((c) => sanitizeCsvCell(row[c])).join(','));
+  const csvContent = '\uFEFF' + [header, ...lines].join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const slug = String(title || 'velocity_telemetry')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '');
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${slug || 'velocity_data'}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function escapeHtml(raw) {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function exportExecutiveBriefPdf(message, tableColumns, tableData) {
+  const win = window.open('', '_blank', 'noopener,noreferrer,width=920,height=780');
+  if (!win) return;
+
+  const title = escapeHtml(message.visual_data?.title || 'Velocity Strategy & Telemetry Executive Brief');
+  const timestamp = new Date().toLocaleString('en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+
+  const formattedBody = escapeHtml(message.text || '')
+    .replace(/^###\s+(.+)$/gm, '<h3>$1</h3>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/^\s*[-*]\s+(.+)$/gm, '<li>$1</li>')
+    .replace(/\n\n+/g, '</p><p>');
+
+  let tableHtml = '';
+  if (tableColumns.length > 0 && tableData.length > 0) {
+    const ths = tableColumns.map((c) => `<th>${escapeHtml(c)}</th>`).join('');
+    const trs = tableData
+      .map(
+        (r) =>
+          `<tr>${tableColumns
+            .map((c) => `<td>${escapeHtml(r[c] ?? '-')}</td>`)
+            .join('')}</tr>`
+      )
+      .join('');
+    tableHtml = `
+      <h2>${title}</h2>
+      <table>
+        <thead><tr>${ths}</tr></thead>
+        <tbody>${trs}</tbody>
+      </table>
+    `;
+  }
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>${title} — Velocity F1 Intelligence</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 36px; line-height: 1.55; }
+    .header { border-bottom: 3px solid #e10600; padding-bottom: 12px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-end; }
+    .brand { font-size: 20px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #0f172a; }
+    .brand span { color: #e10600; }
+    .meta { font-size: 11px; color: #64748b; font-family: monospace; }
+    h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.06em; color: #1e293b; margin-top: 24px; border-left: 3px solid #e10600; padding-left: 8px; }
+    h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: #e10600; margin-top: 18px; margin-bottom: 6px; }
+    p, li { font-size: 13px; color: #1e293b; }
+    ul { padding-left: 18px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 11.5px; font-family: monospace; }
+    th { background: #0f172a; color: #f8fafc; text-align: left; padding: 7px 9px; text-transform: uppercase; font-size: 10px; }
+    td { border-bottom: 1px solid #e2e8f0; padding: 6px 9px; }
+    tr:nth-child(even) td { background: #f8fafc; }
+    .footer { margin-top: 28px; padding-top: 10px; border-top: 1px solid #cbd5e1; font-size: 10.5px; color: #64748b; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand"><span>F1</span> Velocity Executive Strategy Brief</div>
+    <div class="meta">Generated: ${escapeHtml(timestamp)}</div>
+  </div>
+  <div class="content"><p>${formattedBody}</p></div>
+  ${tableHtml}
+  <div class="footer">
+    <span>Source: FastF1 / OpenF1 Verified Telemetry Pipeline</span>
+    <span>Velocity Motorsport Intelligence</span>
+  </div>
+  <script>window.onload = function() { setTimeout(function() { window.print(); }, 250); };</script>
+</body>
+</html>`;
+
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+}
+
+function RadioAudioCell({ url }) {
+  const [playing, setPlaying] = useState(false);
+  const audioRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
+  }, []);
+
+  const togglePlay = () => {
+    if (playing && audioRef.current) {
+      audioRef.current.pause();
+      setPlaying(false);
+      return;
+    }
+    if (!audioRef.current) {
+      const audio = new Audio(url);
+      audio.onended = () => setPlaying(false);
+      audio.onerror = () => setPlaying(false);
+      audioRef.current = audio;
+    }
+    audioRef.current
+      .play()
+      .then(() => setPlaying(true))
+      .catch(() => setPlaying(false));
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={togglePlay}
+      className={cn(
+        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-mono uppercase border transition-colors',
+        playing
+          ? 'bg-[#E10600]/20 text-[#FF4D47] border-[#E10600]/50 font-semibold'
+          : 'bg-[#00E5FF]/15 text-[#00E5FF] border-[#00E5FF]/40 hover:bg-[#00E5FF]/25'
+      )}
+      title="Play Official F1 Team Radio Transmission"
+    >
+      {playing ? <Square className="w-2.5 h-2.5" /> : <Volume2 className="w-3 h-3" />}
+      <span>{playing ? 'Stop' : 'Play Radio'}</span>
+    </button>
+  );
+}
+
 function InteractiveVisualTable({ title, rows, columns }) {
   const [filterText, setFilterText] = useState('');
   const [sortCol, setSortCol] = useState(null);
@@ -238,18 +412,29 @@ function InteractiveVisualTable({ title, rows, columns }) {
             {title}
           </h4>
         )}
-        {rows.length >= 3 && (
-          <div className="relative flex items-center">
-            <Search className="w-3 h-3 text-slate-500 absolute left-2 pointer-events-none" />
-            <input
-              type="text"
-              value={filterText}
-              onChange={(e) => setFilterText(e.target.value)}
-              placeholder="Filter rows..."
-              className="bg-[#0B0C10] border border-[#262B3D] rounded-md pl-6 pr-2 py-1 text-[10px] font-mono text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-[#00E5FF]/60 w-32 sm:w-40"
-            />
-          </div>
-        )}
+        <div className="flex items-center gap-1.5 ml-auto">
+          {rows.length >= 3 && (
+            <div className="relative flex items-center">
+              <Search className="w-3 h-3 text-slate-500 absolute left-2 pointer-events-none" />
+              <input
+                type="text"
+                value={filterText}
+                onChange={(e) => setFilterText(e.target.value)}
+                placeholder="Filter rows..."
+                className="bg-[#0B0C10] border border-[#262B3D] rounded-md pl-6 pr-2 py-1 text-[10px] font-mono text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-[#00E5FF]/60 w-28 sm:w-36"
+              />
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => downloadTableCsv(title, columns, filteredAndSorted)}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#0B0C10] hover:bg-[#191D2B] border border-[#262B3D] hover:border-[#00E5FF]/50 text-[10px] font-mono uppercase text-slate-300 hover:text-white transition-colors"
+            title="Download table as CSV"
+          >
+            <Download className="w-3 h-3 text-[#00E5FF]" />
+            <span>CSV</span>
+          </button>
+        </div>
       </div>
 
       <div className="overflow-x-auto max-h-72 overscroll-contain">
@@ -280,11 +465,15 @@ function InteractiveVisualTable({ title, rows, columns }) {
           <tbody className="divide-y divide-[#1E2231]">
             {filteredAndSorted.map((row, i) => (
               <tr key={i} className="hover:bg-white/[0.03] transition-colors">
-                {columns.map((col, j) => (
-                  <td key={j} className="py-2 pr-4 text-slate-200 whitespace-nowrap">
-                    {String(row[col] ?? '-')}
-                  </td>
-                ))}
+                {columns.map((col, j) => {
+                  const cellStr = String(row[col] ?? '-').trim();
+                  const isRadioMp3 = TRUSTED_RADIO_MP3_RE.test(cellStr);
+                  return (
+                    <td key={j} className="py-2 pr-4 text-slate-200 whitespace-nowrap">
+                      {isRadioMp3 ? <RadioAudioCell url={cellStr} /> : cellStr || '-'}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
             {filteredAndSorted.length === 0 && (
@@ -304,7 +493,12 @@ function InteractiveVisualTable({ title, rows, columns }) {
   );
 }
 
-export default function ChatMessage({ message, userAvatar, animationDelay = 0 }) {
+export default function ChatMessage({
+  message,
+  userAvatar,
+  animationDelay = 0,
+  onExecuteAction,
+}) {
   const isUser = message.role === 'user';
   const hasSteps =
     !isUser && (message.isStreaming || (Array.isArray(message.steps) && message.steps.length > 0));
@@ -312,6 +506,9 @@ export default function ChatMessage({ message, userAvatar, animationDelay = 0 })
   const visualRows = Array.isArray(message.visual_data?.data) ? message.visual_data.data : [];
   const tableData = visualType === 'table' ? visualRows : [];
   const tableColumns = tableData.length > 0 ? Object.keys(tableData[0]) : [];
+  const actions = Array.isArray(message.actions) ? message.actions : [];
+  const canExportBrief =
+    !isUser && !message.isStreaming && message.id !== 'welcome' && (tableData.length > 0 || (message.text && message.text.length > 140));
 
   let chartLabelKey = null;
   let chartValueKey = null;
@@ -456,10 +653,40 @@ export default function ChatMessage({ message, userAvatar, animationDelay = 0 })
             </div>
           )}
 
-        {/* Data Citations */}
-        {message.citations && message.citations.length > 0 && (
-          <div className="mt-1.5 flex flex-wrap gap-1">
-            {message.citations.map((cite, i) => (
+        {/* Dashboard Deep-Link Action Pills ("Show Me in Telemetry" & "Jump Live Replay") */}
+        {actions.length > 0 && onExecuteAction && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {actions.map((act, idx) => {
+              const isTel = act.type === 'open_telemetry';
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => onExecuteAction(act)}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold border transition-all',
+                    isTel
+                      ? 'bg-[#00E5FF]/12 hover:bg-[#00E5FF]/22 text-[#00E5FF] border-[#00E5FF]/40'
+                      : 'bg-[#E10600]/15 hover:bg-[#E10600]/25 text-slate-100 border-[#E10600]/45'
+                  )}
+                >
+                  {isTel ? (
+                    <Gauge className="w-3.5 h-3.5 text-[#00E5FF] shrink-0" />
+                  ) : (
+                    <Radio className="w-3.5 h-3.5 text-[#FF4D47] shrink-0" />
+                  )}
+                  <span>{act.label}</span>
+                  <ArrowUpRight className="w-3 h-3 opacity-80 shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Data Citations & Executive PDF Brief Export */}
+        {((message.citations && message.citations.length > 0) || canExportBrief) && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            {message.citations?.map((cite, i) => (
               <span
                 key={i}
                 className="text-[10px] font-mono text-slate-400 bg-[#12141D] px-2 py-0.5 rounded border border-[#232736]"
@@ -467,6 +694,17 @@ export default function ChatMessage({ message, userAvatar, animationDelay = 0 })
                 {cite}
               </span>
             ))}
+            {canExportBrief && (
+              <button
+                type="button"
+                onClick={() => exportExecutiveBriefPdf(message, tableColumns, tableData)}
+                className="inline-flex items-center gap-1 text-[10px] font-mono uppercase text-slate-300 hover:text-white bg-[#12141D] hover:bg-[#1A1E2D] px-2 py-0.5 rounded border border-[#262B3D] hover:border-[#00E5FF]/50 transition-colors"
+                title="Export Executive Race Debrief (Print / Save as PDF)"
+              >
+                <FileText className="w-3 h-3 text-[#00E5FF]" />
+                <span>Export Brief PDF</span>
+              </button>
+            )}
           </div>
         )}
       </div>

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   LineChart,
   Line,
@@ -55,6 +55,7 @@ export default function TelemetryDashboard({
   session: propSession,
   setSession: propSetSession,
   schedule: propSchedule,
+  telemetryPreset,
 }) {
   const [localYear, setLocalYear] = useState('2024');
   const [localEvent, setLocalEvent] = useState('');
@@ -76,7 +77,27 @@ export default function TelemetryDashboard({
   const [telemetry, setTelemetry] = useState(null);
   const [loading, setLoading] = useState(false);
   const [driversLoading, setDriversLoading] = useState(false);
+  const pendingPresetRef = useRef(null);
   const telGantryPhase = useGantryPhase(loading && !telemetry, Boolean(telemetry), 480);
+
+  useEffect(() => {
+    if (!telemetryPreset?.id) return;
+    pendingPresetRef.current = telemetryPreset;
+    if (!driversLoading && availableDrivers.length > 0) {
+      const validCodes = new Set(
+        availableDrivers.map((d) => (typeof d === 'object' ? d.abbreviation : d))
+      );
+      const matched = (telemetryPreset.drivers || [])
+        .map((c) => String(c).toUpperCase())
+        .filter((c) => validCodes.has(c))
+        .slice(0, MAX_DRIVERS);
+      if (matched.length > 0) {
+        setSelectedDrivers(matched);
+      }
+      setLap(telemetryPreset.lap ? String(telemetryPreset.lap) : 'fastest');
+      pendingPresetRef.current = null;
+    }
+  }, [telemetryPreset?.id]);
 
   // Fallback schedule loader only if rendered standalone without App props
   useEffect(() => {
@@ -123,18 +144,37 @@ export default function TelemetryDashboard({
       setAvailableDrivers(list);
       setTotalLaps(lapsData?.total_laps || 0);
 
-      // Default to iconic 2-driver head-to-head comparison when at least 2 drivers exist
-      if (list.length >= 2) {
-        const d1 = typeof list[0] === 'object' ? list[0].abbreviation : list[0];
-        const d2 = typeof list[1] === 'object' ? list[1].abbreviation : list[1];
-        setSelectedDrivers([d1, d2]);
-      } else if (list.length === 1) {
-        const d1 = typeof list[0] === 'object' ? list[0].abbreviation : list[0];
-        setSelectedDrivers([d1]);
+      const preset = pendingPresetRef.current;
+      const validCodes = new Set(
+        list.map((d) => (typeof d === 'object' ? d.abbreviation : d))
+      );
+      const presetMatched =
+        preset && Array.isArray(preset.drivers)
+          ? preset.drivers
+              .map((c) => String(c).toUpperCase())
+              .filter((c) => validCodes.has(c))
+              .slice(0, MAX_DRIVERS)
+          : [];
+
+      if (presetMatched.length > 0) {
+        setSelectedDrivers(presetMatched);
+        setLap(preset?.lap ? String(preset.lap) : 'fastest');
+        pendingPresetRef.current = null;
       } else {
-        setSelectedDrivers(['']);
+        // Default to iconic 2-driver head-to-head comparison when at least 2 drivers exist
+        if (list.length >= 2) {
+          const d1 = typeof list[0] === 'object' ? list[0].abbreviation : list[0];
+          const d2 = typeof list[1] === 'object' ? list[1].abbreviation : list[1];
+          setSelectedDrivers([d1, d2]);
+        } else if (list.length === 1) {
+          const d1 = typeof list[0] === 'object' ? list[0].abbreviation : list[0];
+          setSelectedDrivers([d1]);
+        } else {
+          setSelectedDrivers(['']);
+        }
+        setLap(preset?.lap ? String(preset.lap) : 'fastest');
+        pendingPresetRef.current = null;
       }
-      setLap('fastest');
       setTelemetry(null);
       setDriversLoading(false);
     }
