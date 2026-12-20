@@ -1,10 +1,21 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Send, X, Maximize2, Cpu, Sparkles, ChevronDown, ChevronUp, Radio, Plus } from 'lucide-react';
+import {
+  Send,
+  X,
+  Maximize2,
+  Cpu,
+  Sparkles,
+  ChevronDown,
+  ChevronUp,
+  Radio,
+  Plus,
+  Star,
+} from 'lucide-react';
 import { api } from '../api';
 import ChatMessage from './ChatMessage';
 import { cleanEventTitle } from '../lib/f1Media';
 
-const PROMPT_CATEGORIES = ['All', 'Live', 'Sim', 'Strategy', 'Radio', 'Pace'];
+const PROMPT_CATEGORIES = ['All', 'Watchlist', 'Live', 'Sim', 'Strategy', 'Radio', 'Pace'];
 const THREADS_KEY = 'f1_chat_threads';
 
 function upsertDrawerThreadToStorage(sessionId, messages) {
@@ -59,6 +70,7 @@ export default function AiEngineerDrawer({
   userProfile,
   onQuotaUpdate,
   onExecuteAction,
+  onOpenProfile,
 }) {
   const [sessionId, setSessionId] = useState(null);
   const [messages, setMessages] = useState([
@@ -87,11 +99,31 @@ export default function AiEngineerDrawer({
 
   const shortGp = cleanEventTitle(event);
   const isReplayActive = activeTab === 'replay' && Boolean(event) && replayLap >= 1;
+  const watchDrivers = useMemo(() => {
+    const fav = userProfile?.favorite_driver || '';
+    const fol = Array.isArray(userProfile?.followed_drivers)
+      ? userProfile.followed_drivers
+      : [];
+    return [...new Set([fav, ...fol].filter(Boolean))];
+  }, [userProfile]);
 
   const suggestedPrompts = useMemo(() => {
     const targetGp = event ? `${year} ${shortGp}` : `${year} Bahrain Grand Prix`;
     const lapNum = Math.max(1, Number(replayLap) || 1);
-    return [
+    const base = [];
+
+    if (watchDrivers.length > 0) {
+      const codesTxt = watchDrivers.slice(0, 4).join(', ');
+      base.push({
+        category: 'Watchlist',
+        label:
+          isReplayActive && replaySyncEnabled
+            ? `Telemetry, tyre stint & gap check for ${codesTxt} as of Lap ${lapNum} in ${targetGp}`
+            : `Full pace, tyre strategy & steward update for ${codesTxt} in ${targetGp}`,
+      });
+    }
+
+    base.push(
       {
         category: 'Live',
         label:
@@ -114,9 +146,10 @@ export default function AiEngineerDrawer({
       {
         category: 'Pace',
         label: `Compare clean race pace & sector-by-sector deficits in ${targetGp}`,
-      },
-    ];
-  }, [year, event, shortGp, isReplayActive, replaySyncEnabled, replayLap]);
+      }
+    );
+    return base;
+  }, [year, event, shortGp, isReplayActive, replaySyncEnabled, replayLap, watchDrivers]);
 
   if (!isOpen) return null;
 
@@ -232,6 +265,24 @@ export default function AiEngineerDrawer({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          {onOpenProfile && (
+            <button
+              type="button"
+              onClick={() => onOpenProfile('drivers')}
+              title={
+                watchDrivers.length > 0
+                  ? `Following: ${watchDrivers.join(', ')} (Click to edit)`
+                  : 'Configure Favorite & Followed Drivers'
+              }
+              className="p-1.5 rounded-md text-slate-400 hover:text-[#00E5FF] hover:bg-white/5 transition-colors"
+            >
+              <Star
+                className={`w-4 h-4 ${
+                  watchDrivers.length > 0 ? 'text-[#E10600] fill-[#E10600]/40' : ''
+                }`}
+              />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -309,6 +360,7 @@ export default function AiEngineerDrawer({
           <ChatMessage
             key={msg.id || i}
             message={msg}
+            userProfile={userProfile}
             animationDelay={0}
             onExecuteAction={onExecuteAction}
           />

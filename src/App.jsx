@@ -4,10 +4,10 @@ import Navbar from './components/Navbar';
 import TelemetryDashboard from './components/TelemetryDashboard';
 import Standings from './components/Standings';
 import ChatPage from './components/ChatPage';
-import ChatWidget from './components/ChatWidget';
 import ReplayDashboard from './components/ReplayDashboard';
 import AiEngineerDrawer from './components/AiEngineerDrawer';
 import AuthGate from './components/AuthGate';
+import UserProfileModal from './components/UserProfileModal';
 
 function matchEventInSchedule(scheduleList, targetEvent) {
   if (!targetEvent || !Array.isArray(scheduleList) || scheduleList.length === 0) return null;
@@ -53,9 +53,10 @@ function matchEventInSchedule(scheduleList, targetEvent) {
   return bestHits > 0 ? bestName : null;
 }
 
-function AuthenticatedWorkspace({ userProfile, onSignOut, onQuotaUpdate }) {
+function AuthenticatedWorkspace({ userProfile, onSignOut, onQuotaUpdate, onProfileUpdate }) {
   const [activeTab, setActiveTab] = useState('replay');
   const [coPilotOpen, setCoPilotOpen] = useState(false);
+  const [profileModal, setProfileModal] = useState({ open: false, tab: 'profile' });
 
   const [year, setYear] = useState('2024');
   const [event, setEvent] = useState('');
@@ -201,6 +202,14 @@ function AuthenticatedWorkspace({ userProfile, onSignOut, onQuotaUpdate }) {
     schedule,
   };
 
+  const handleOpenProfile = useCallback((initialTab = 'profile') => {
+    setProfileModal({ open: true, tab: initialTab });
+  }, []);
+
+  const handleOpenCoPilot = useCallback(() => {
+    setCoPilotOpen(true);
+  }, []);
+
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#0B0C10] text-slate-100">
       <Navbar
@@ -210,6 +219,7 @@ function AuthenticatedWorkspace({ userProfile, onSignOut, onQuotaUpdate }) {
         setCoPilotOpen={setCoPilotOpen}
         userProfile={userProfile}
         onSignOut={onSignOut}
+        onOpenProfile={handleOpenProfile}
       />
 
       {/* Center Main Workspace */}
@@ -221,6 +231,8 @@ function AuthenticatedWorkspace({ userProfile, onSignOut, onQuotaUpdate }) {
               onReplayLapChange={handleReplayLapChange}
               replaySeekRequest={replaySeekRequest}
               defaultViewMode={activeTab === 'circuit3d' ? '3d' : '2d'}
+              coPilotOpen={coPilotOpen}
+              onOpenCoPilot={handleOpenCoPilot}
             />
           </main>
         )}
@@ -230,13 +242,20 @@ function AuthenticatedWorkspace({ userProfile, onSignOut, onQuotaUpdate }) {
             <TelemetryDashboard
               {...sessionContextProps}
               telemetryPreset={telemetryPreset}
+              coPilotOpen={coPilotOpen}
+              onOpenCoPilot={handleOpenCoPilot}
             />
           </main>
         )}
 
         {activeTab === 'standings' && (
           <main className="flex-1 w-full max-w-[1600px] mx-auto p-4 sm:p-5 lg:p-6 pb-20">
-            <Standings year={year} setYear={handleYearChange} />
+            <Standings
+              year={year}
+              setYear={handleYearChange}
+              coPilotOpen={coPilotOpen}
+              onOpenCoPilot={handleOpenCoPilot}
+            />
           </main>
         )}
 
@@ -246,6 +265,7 @@ function AuthenticatedWorkspace({ userProfile, onSignOut, onQuotaUpdate }) {
             onQuotaUpdate={onQuotaUpdate}
             onExecuteAction={handleExecuteAction}
             initialSessionId={focusedChatSessionId}
+            onOpenProfile={handleOpenProfile}
           />
         )}
 
@@ -285,13 +305,18 @@ function AuthenticatedWorkspace({ userProfile, onSignOut, onQuotaUpdate }) {
           userProfile={userProfile}
           onQuotaUpdate={onQuotaUpdate}
           onExecuteAction={handleExecuteAction}
+          onOpenProfile={handleOpenProfile}
         />
       )}
 
-      {/* Quick Velocity Launcher Pill when drawer is closed */}
-      {activeTab !== 'chat' && !coPilotOpen && (
-        <ChatWidget onOpenDrawer={() => setCoPilotOpen(true)} />
-      )}
+      {/* Global Cloud-Persisted Driver Profile & Preferences Modal */}
+      <UserProfileModal
+        isOpen={profileModal.open}
+        initialTab={profileModal.tab}
+        onClose={() => setProfileModal((prev) => ({ ...prev, open: false }))}
+        userProfile={userProfile}
+        onProfileUpdate={onProfileUpdate}
+      />
     </div>
   );
 }

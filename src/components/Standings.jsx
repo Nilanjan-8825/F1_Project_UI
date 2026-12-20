@@ -5,7 +5,12 @@ import CarLoader, { useGantryPhase } from './CarLoader';
 import { DriverPortrait, TeamCarRender, CountryFlag } from './F1MediaComponents';
 import { resolveTeamMeta, HERO_BACKDROPS } from '../lib/f1Media';
 
-export default function Standings({ year: propYear, setYear: propSetYear }) {
+export default function Standings({
+  year: propYear,
+  setYear: propSetYear,
+  coPilotOpen = false,
+  onOpenCoPilot = null,
+}) {
   const [localYear, setLocalYear] = useState('2024');
   const year = propYear || localYear;
   const setYear = propSetYear || setLocalYear;
@@ -103,7 +108,7 @@ export default function Standings({ year: propYear, setYear: propSetYear }) {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* F1 TV Pro Championship Hero Banner */}
+      {/* Championship Hero Banner */}
       <div className="relative rounded-xl overflow-hidden border border-[#232736] bg-[#10121B] shadow-[0_14px_36px_rgba(0,0,0,0.5)]">
         {bgIdx < backdrops.length && (
           <img
@@ -180,6 +185,23 @@ export default function Standings({ year: propYear, setYear: propSetYear }) {
                 <option value="2026" className="bg-[#12141D]">2026</option>
               </select>
             </div>
+
+            {onOpenCoPilot && !coPilotOpen && (
+              <button
+                type="button"
+                onClick={onOpenCoPilot}
+                className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#0D131F] hover:bg-[#131C2E] border border-[#00E5FF]/35 hover:border-[#00E5FF]/70 text-white transition-all shrink-0 group shadow-[0_0_18px_rgba(0,229,255,0.08)]"
+                title="Open Velocity AI Strategy & Telemetry Co-Pilot"
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                <span className="font-heading font-bold italic uppercase text-xs tracking-wider text-white group-hover:text-[#00E5FF] transition-colors">
+                  Velocity
+                </span>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[#00E5FF]">
+                  AI Co-Pilot
+                </span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -194,7 +216,7 @@ export default function Standings({ year: propYear, setYear: propSetYear }) {
         </div>
       ) : (
         <>
-          {/* Top-3 F1 TV Studio Podium & Car Livery Cards (Variant 1B) */}
+          {/* Top-3 Studio Podium & Car Livery Cards */}
           {topThree.length > 0 && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               {topThree.map((item) => {

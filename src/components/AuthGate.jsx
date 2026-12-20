@@ -108,6 +108,11 @@ export default function AuthGate({ children }) {
     );
   };
 
+  const handleProfileUpdate = (updatedProfile) => {
+    if (!updatedProfile) return;
+    setUserProfile((prev) => (prev ? { ...prev, ...updatedProfile } : updatedProfile));
+  };
+
   if (authGantryPhase !== 'ready') {
     return (
       <div className="min-h-screen bg-[#0B0C10] flex items-center justify-center p-6">
@@ -144,6 +149,7 @@ export default function AuthGate({ children }) {
       userProfile,
       onSignOut: isFirebaseAuthConfigured ? handleSignOut : null,
       onQuotaUpdate: handleQuotaUpdate,
+      onProfileUpdate: handleProfileUpdate,
     });
   }
 

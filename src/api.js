@@ -85,6 +85,35 @@ export const api = {
     }
   },
 
+  getProfile: async () => {
+    try {
+      const response = await httpClient.get('/profile');
+      return { ok: true, profile: response.data };
+    } catch (error) {
+      return {
+        ok: false,
+        detail:
+          error?.response?.data?.detail || 'Could not load user profile.',
+      };
+    }
+  },
+
+  updateProfile: async (payload) => {
+    try {
+      const response = await httpClient.put('/profile', payload);
+      return { ok: true, profile: response.data };
+    } catch (error) {
+      const rawDetail = error?.response?.data?.detail;
+      let msg = 'Could not save user profile. Please verify your inputs.';
+      if (typeof rawDetail === 'string') {
+        msg = rawDetail;
+      } else if (Array.isArray(rawDetail) && rawDetail.length > 0) {
+        msg = rawDetail[0]?.msg || msg;
+      }
+      return { ok: false, detail: msg };
+    }
+  },
+
   getTelemetry: async (year, event, session, drivers = [], lap = null) => {
     try {
       const params = { year, event, session };

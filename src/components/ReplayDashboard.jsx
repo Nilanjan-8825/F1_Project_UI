@@ -18,6 +18,8 @@ export default function ReplayDashboard({
   onReplayLapChange,
   replaySeekRequest,
   defaultViewMode = '2d',
+  coPilotOpen = false,
+  onOpenCoPilot = null,
 }) {
   return (
     <div className="space-y-5 animate-fade-in">
@@ -30,6 +32,8 @@ export default function ReplayDashboard({
         session={session}
         setSession={setSession}
         schedule={schedule}
+        coPilotOpen={coPilotOpen}
+        onOpenCoPilot={onOpenCoPilot}
       />
 
       {event ? (

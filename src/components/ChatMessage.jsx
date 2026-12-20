@@ -30,42 +30,24 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import { cn } from '../lib/utils';
-import { DriverPortrait } from './F1MediaComponents';
+import { UserAvatarBadge } from './UserProfileModal';
 
 const CHART_COLORS = ['#E10600', '#00E5FF', '#FF8000', '#22C55E', '#A855F7', '#3B82F6', '#F59E0B'];
 
-function Avatar({ isUser, userAvatar }) {
+function Avatar({ isUser, userAvatar, userProfile }) {
   if (isUser) {
-    if (userAvatar?.type === 'custom' && userAvatar.src) {
+    if (userProfile || userAvatar) {
       return (
-        <img
-          src={userAvatar.src}
-          alt="User avatar"
-          className="w-8 h-8 rounded-lg object-cover border border-[#E10600]/70 shadow-md shrink-0"
-        />
-      );
-    }
-    if (userAvatar?.type === 'driver' && userAvatar.code) {
-      return (
-        <DriverPortrait
-          code={userAvatar.code}
-          team={userAvatar.team}
-          number={userAvatar.number}
-          year={2025}
+        <UserAvatarBadge
+          userProfile={userProfile}
+          avatarOverride={userAvatar}
           size="sm"
-          className="border-[#E10600]/60"
+          rounded="rounded-lg"
         />
       );
     }
     return (
-      <div
-        className="w-8 h-8 rounded-lg bg-[#191D2B] border border-[#2A3044] flex items-center justify-center text-white shrink-0"
-        style={
-          userAvatar?.color
-            ? { borderColor: `${userAvatar.color}88`, backgroundColor: `${userAvatar.color}20` }
-            : undefined
-        }
-      >
+      <div className="w-8 h-8 rounded-lg bg-[#191D2B] border border-[#2A3044] flex items-center justify-center text-white shrink-0">
         <User className="w-4 h-4 text-slate-200" />
       </div>
     );
@@ -496,6 +478,7 @@ function InteractiveVisualTable({ title, rows, columns }) {
 export default function ChatMessage({
   message,
   userAvatar,
+  userProfile,
   animationDelay = 0,
   onExecuteAction,
 }) {
@@ -538,7 +521,7 @@ export default function ChatMessage({
       style={{ animationDelay: `${animationDelay}ms` }}
     >
       <div className="pt-0.5">
-        <Avatar isUser={isUser} userAvatar={userAvatar} />
+        <Avatar isUser={isUser} userAvatar={userAvatar} userProfile={userProfile} />
       </div>
 
       <div className={cn('flex flex-col min-w-0', isUser ? 'items-end' : 'items-start')}>

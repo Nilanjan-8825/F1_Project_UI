@@ -5,7 +5,6 @@ import {
   Trash2,
   Menu,
   X,
-  User,
   ChevronLeft,
   ChevronDown,
   ChevronUp,
@@ -13,16 +12,40 @@ import {
   Cpu,
   Sparkles,
   Cloud,
+  Star,
 } from 'lucide-react';
 import { api } from '../api';
 import ChatMessage from './ChatMessage';
 import F1StartingLights from './F1StartingLights';
-import AvatarSelectionModal from './AvatarSelectionModal';
-import { DriverPortrait } from './F1MediaComponents';
+import { UserAvatarBadge } from './UserProfileModal';
+import { DRIVER_DIRECTORY } from '../lib/f1Media';
 import { cn } from '../lib/utils';
 
-function buildSuggestedPrompts(seasonYear) {
+function buildSuggestedPrompts(seasonYear, userProfile) {
+  const fav = userProfile?.favorite_driver || '';
+  const followed = Array.isArray(userProfile?.followed_drivers)
+    ? userProfile.followed_drivers
+    : [];
+  const watchCodes = [...new Set([fav, ...followed].filter(Boolean))];
+  const watchPrompts = [];
+
+  if (fav) {
+    const favName = DRIVER_DIRECTORY[fav]?.name || fav;
+    watchPrompts.push({
+      category: `My Favorite Driver (${fav})`,
+      prompt: `Analyze ${favName} (${fav}) full-season podium streaks, win conversion, and points consistency in ${seasonYear}`,
+    });
+  }
+  if (watchCodes.length > 0) {
+    const listTxt = watchCodes.slice(0, 5).join(', ');
+    watchPrompts.push({
+      category: 'My Followed Drivers Watchlist',
+      prompt: `Compare race pace, tyre degradation & qualifying execution for ${listTxt} in the ${seasonYear} Abu Dhabi Grand Prix`,
+    });
+  }
+
   return [
+    ...watchPrompts,
     {
       category: 'What-If Strategy Simulator',
       prompt: `Simulate an earlier undercut pit stop vs actual strategy for the leaders in the ${seasonYear} Bahrain Grand Prix`,
@@ -75,7 +98,6 @@ function formatTime(ts) {
 }
 
 const THREADS_KEY = 'f1_chat_threads';
-const AVATAR_KEY = 'f1_user_avatar';
 
 function sanitizeLegacyText(text = '') {
   return String(text)
@@ -110,19 +132,6 @@ function saveThreads(threads) {
   localStorage.setItem(THREADS_KEY, JSON.stringify(threads));
 }
 
-function loadAvatar() {
-  try {
-    const raw = localStorage.getItem(AVATAR_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveAvatar(avatar) {
-  localStorage.setItem(AVATAR_KEY, JSON.stringify(avatar));
-}
-
 function createThread() {
   return {
     id: crypto.randomUUID(),
@@ -144,6 +153,7 @@ export default function ChatPage({
   onQuotaUpdate,
   onExecuteAction,
   initialSessionId = null,
+  onOpenProfile,
 }) {
   const [threads, setThreads] = useState(() => {
     const saved = loadThreads();
@@ -164,8 +174,6 @@ export default function ChatPage({
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [cloudSynced, setCloudSynced] = useState(false);
-  const [avatarModalOpen, setAvatarModalOpen] = useState(false);
-  const [userAvatar, setUserAvatar] = useState(() => loadAvatar());
   const [promptYear, setPromptYear] = useState('2026');
   const [quickTrayOpen, setQuickTrayOpen] = useState(false);
   const messagesContainerRef = useRef(null);
@@ -175,7 +183,10 @@ export default function ChatPage({
   const hasUserMessages = activeThread?.messages?.some((m) => m.role === 'user');
   const quotaRemaining = userProfile?.chat_remaining_today;
   const quotaLimit = userProfile?.chat_daily_limit;
-  const starterPrompts = useMemo(() => buildSuggestedPrompts(promptYear), [promptYear]);
+  const starterPrompts = useMemo(
+    () => buildSuggestedPrompts(promptYear, userProfile),
+    [promptYear, userProfile]
+  );
 
   useEffect(() => {
     saveThreads(threads);
@@ -403,10 +414,10 @@ export default function ChatPage({
     sendMessageText(input);
   };
 
-  const handleAvatarSelect = (avatar) => {
-    setUserAvatar(avatar);
-    saveAvatar(avatar);
-  };
+  const favCode = userProfile?.favorite_driver || '';
+  const followedCount = Array.isArray(userProfile?.followed_drivers)
+    ? userProfile.followed_drivers.length
+    : 0;
 
   return (
     <div className="flex h-[calc(100vh-3.5rem)] lg:h-screen overflow-hidden bg-[#0B0C10]">
@@ -506,40 +517,22 @@ export default function ChatPage({
             })}
           </div>
 
-          {/* Driver Profile Selector */}
+          {/* Cloud-Synced Driver Profile & Watchlist Card */}
           <div className="p-3.5 border-t border-[#232736]">
             <button
               type="button"
-              onClick={() => setAvatarModalOpen(true)}
-              className="w-full flex items-center gap-3 px-3 py-2 rounded-lg bg-[#12141D] hover:bg-[#191D2B] border border-[#232736] transition-colors group"
+              onClick={() => onOpenProfile && onOpenProfile('profile')}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg bg-[#12141D] hover:bg-[#191D2B] border border-[#232736] hover:border-[#00E5FF]/40 transition-colors group"
             >
-              {userAvatar?.type === 'custom' && userAvatar.src ? (
-                <img
-                  src={userAvatar.src}
-                  alt="Avatar"
-                  className="w-8 h-8 rounded-lg object-cover border border-[#E10600]/70"
-                />
-              ) : userAvatar?.type === 'driver' && userAvatar.code ? (
-                <DriverPortrait
-                  code={userAvatar.code}
-                  team={userAvatar.team}
-                  number={userAvatar.number}
-                  year={2025}
-                  size="sm"
-                />
-              ) : (
-                <div className="w-8 h-8 rounded-lg bg-[#191D2B] border border-[#2A3044] flex items-center justify-center">
-                  <User className="w-4 h-4 text-slate-200" />
-                </div>
-              )}
+              <UserAvatarBadge userProfile={userProfile} size="sm" rounded="rounded-lg" />
               <div className="text-left min-w-0 flex-1">
                 <span className="block text-xs text-white font-semibold truncate">
-                  {userAvatar?.type === 'driver'
-                    ? `#${userAvatar.number} ${userAvatar.label}`
-                    : 'Driver Profile'}
+                  {userProfile?.full_name || userProfile?.name || 'Driver Profile'}
                 </span>
-                <span className="block text-[10px] font-mono text-slate-400">
-                  Customize Badge
+                <span className="block text-[10px] font-mono text-slate-400 truncate">
+                  {favCode
+                    ? `★ ${favCode} • Following ${followedCount}`
+                    : `@${userProfile?.username || 'Edit Profile & Drivers'}`}
                 </span>
               </div>
             </button>
@@ -598,7 +591,7 @@ export default function ChatPage({
             <ChatMessage
               key={msg.id || `${activeThreadId}-${idx}`}
               message={msg}
-              userAvatar={userAvatar}
+              userProfile={userProfile}
               animationDelay={0}
               onExecuteAction={onExecuteAction}
             />
@@ -607,10 +600,29 @@ export default function ChatPage({
           {!hasUserMessages && !loading && (
             <div className="pt-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-[#00E5FF]" />
-                  <span>Executive Briefing Templates</span>
-                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-[#00E5FF]" />
+                    <span>Executive Briefing Templates</span>
+                  </p>
+                  {onOpenProfile && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenProfile('drivers')}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#12141D] hover:bg-[#191E2D] border border-[#262B3D] hover:border-[#00E5FF]/50 text-[10px] font-mono text-slate-300 hover:text-white transition-colors"
+                    >
+                      <Star className="w-3 h-3 text-[#E10600]" />
+                      <span>
+                        {favCode || followedCount > 0
+                          ? `Watchlist: ${[favCode, ...(userProfile?.followed_drivers || [])]
+                              .filter((v, i, a) => v && a.indexOf(v) === i)
+                              .slice(0, 4)
+                              .join(', ')}`
+                          : 'Set Followed Drivers'}
+                      </span>
+                    </button>
+                  )}
+                </div>
                 <div className="flex items-center gap-1 bg-[#12141D] border border-[#232736] rounded-lg p-1">
                   {['2026', '2025', '2024', '2023'].map((yr) => (
                     <button
@@ -707,13 +719,6 @@ export default function ChatPage({
           </div>
         </div>
       </main>
-
-      <AvatarSelectionModal
-        isOpen={avatarModalOpen}
-        onClose={() => setAvatarModalOpen(false)}
-        currentAvatar={userAvatar}
-        onSelectAvatar={handleAvatarSelect}
-      />
     </div>
   );
 }

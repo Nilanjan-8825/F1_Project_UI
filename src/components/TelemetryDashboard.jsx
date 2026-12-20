@@ -56,6 +56,8 @@ export default function TelemetryDashboard({
   setSession: propSetSession,
   schedule: propSchedule,
   telemetryPreset,
+  coPilotOpen = false,
+  onOpenCoPilot = null,
 }) {
   const [localYear, setLocalYear] = useState('2024');
   const [localEvent, setLocalEvent] = useState('');
@@ -314,7 +316,7 @@ export default function TelemetryDashboard({
 
   return (
     <div className="space-y-5 animate-fade-in">
-      {/* Shared F1 TV Pro Photographic Header */}
+      {/* Shared Photographic Grand Prix Context Header */}
       <RaceContextHeader
         mode="telemetry"
         year={year}
@@ -324,6 +326,8 @@ export default function TelemetryDashboard({
         session={session}
         setSession={setSession}
         schedule={schedule}
+        coPilotOpen={coPilotOpen}
+        onOpenCoPilot={onOpenCoPilot}
         rightSlot={
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0B0C10]/90 border border-[#262B3D]">
             <Zap className="w-3.5 h-3.5 text-[#00E5FF]" />

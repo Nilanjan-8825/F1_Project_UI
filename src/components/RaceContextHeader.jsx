@@ -4,9 +4,9 @@ import { CountryFlag } from './F1MediaComponents';
 import { cleanEventTitle, HERO_BACKDROPS } from '../lib/f1Media';
 
 /**
- * Shared F1 TV Pro Photographic Grand Prix Context Header.
+ * Shared Photographic Grand Prix Context Header.
  * Displays realistic race photography with a dark obsidian vignette, crisp country flag,
- * year & Grand Prix selectors, and broadcast-style session pills.
+ * year & Grand Prix selectors, session pills, and optional Velocity AI Co-Pilot trigger.
  */
 export default function RaceContextHeader({
   mode = 'replay',
@@ -18,6 +18,8 @@ export default function RaceContextHeader({
   setSession,
   schedule = [],
   rightSlot = null,
+  coPilotOpen = false,
+  onOpenCoPilot = null,
 }) {
   const backdrops = HERO_BACKDROPS[mode] || HERO_BACKDROPS.replay;
   const [bgIdx, setBgIdx] = useState(0);
@@ -77,7 +79,7 @@ export default function RaceContextHeader({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono uppercase tracking-widest text-slate-400">
                 <span className="px-1.5 py-0.5 rounded bg-[#E10600]/20 text-[#FF4D47] border border-[#E10600]/40 font-bold">
-                  F1 TV PRO
+                  {mode === 'telemetry' ? 'PIT WALL TELEMETRY' : 'LIVE TELEMETRY'}
                 </span>
                 {roundNum ? <span>ROUND {String(roundNum).padStart(2, '0')}</span> : null}
                 {locationName ? (
@@ -157,6 +159,23 @@ export default function RaceContextHeader({
               })}
             </select>
           </div>
+
+          {onOpenCoPilot && !coPilotOpen && (
+            <button
+              type="button"
+              onClick={onOpenCoPilot}
+              className="flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-lg bg-[#0D131F] hover:bg-[#131C2E] border border-[#00E5FF]/35 hover:border-[#00E5FF]/70 text-white transition-all shrink-0 group shadow-[0_0_18px_rgba(0,229,255,0.08)]"
+              title="Open Velocity AI Strategy & Telemetry Co-Pilot"
+            >
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+              <span className="font-heading font-bold italic uppercase text-xs tracking-wider text-white group-hover:text-[#00E5FF] transition-colors">
+                Velocity
+              </span>
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[#00E5FF]">
+                AI Co-Pilot
+              </span>
+            </button>
+          )}
         </div>
       </div>
     </div>
