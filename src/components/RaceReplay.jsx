@@ -801,6 +801,7 @@ const RaceReplay = ({
                       trackStatus={trackStatus}
                       greenFlashPhase={greenFlashPhase}
                       speed={speed}
+                      isPlaying={isPlaying}
                       selectedDriver={selectedDriver}
                       onSelectDriver={setSelectedDriver}
                     />
